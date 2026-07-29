@@ -1,0 +1,1686 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VideoPlay 原型图 · PRD V1.2</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --lp-bg: #0E1116;
+      --lp-bg-elevated: #151A22;
+      --lp-surface: #1A212B;
+      --lp-surface-2: #222B38;
+      --lp-thumb: #374151;
+      --lp-primary: #2DD4BF;
+      --lp-primary-dim: rgba(45, 212, 191, 0.15);
+      --lp-primary-soft: rgba(45, 212, 191, 0.28);
+      --lp-success: #34D399;
+      --lp-danger: #F87171;
+      --lp-text: #F3F4F6;
+      --lp-text-2: #9CA3AF;
+      --lp-text-3: #6B7280;
+      --lp-border: rgba(255, 255, 255, 0.06);
+      --phone-w: 360px;
+      --phone-h: 740px;
+      --radius: 14px;
+      --font: "DM Sans", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      font-family: var(--font);
+      background:
+        radial-gradient(ellipse 80% 50% at 10% -10%, rgba(45, 212, 191, 0.12), transparent 50%),
+        radial-gradient(ellipse 60% 40% at 90% 10%, rgba(56, 189, 248, 0.08), transparent 45%),
+        #080A0E;
+      color: var(--lp-text);
+      min-height: 100vh;
+    }
+
+    /* ── Shell ── */
+    .shell {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      min-height: 100vh;
+    }
+    .sidebar {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      background: rgba(14, 17, 22, 0.92);
+      border-right: 1px solid var(--lp-border);
+      padding: 28px 18px 40px;
+      backdrop-filter: blur(12px);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+      padding: 0 8px;
+    }
+    .brand-mark {
+      width: 32px; height: 32px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #2DD4BF, #0D9488);
+      display: grid; place-items: center;
+      font-weight: 700; font-size: 14px; color: #042F2E;
+    }
+    .brand h1 { font-size: 16px; font-weight: 700; letter-spacing: -0.02em; }
+    .brand-sub {
+      font-size: 11px; color: var(--lp-text-3);
+      padding: 0 8px 20px; font-family: var(--mono);
+    }
+    .nav-group { margin-bottom: 22px; }
+    .nav-label {
+      font-size: 10px; font-weight: 600; letter-spacing: 0.08em;
+      text-transform: uppercase; color: var(--lp-text-3);
+      padding: 0 8px 8px;
+    }
+    .nav-item {
+      display: flex; align-items: center; gap: 8px;
+      width: 100%; text-align: left;
+      padding: 9px 10px; border: 0; border-radius: 10px;
+      background: transparent; color: var(--lp-text-2);
+      font-family: inherit; font-size: 13px; cursor: pointer;
+      transition: background .15s, color .15s;
+    }
+    .nav-item:hover { background: var(--lp-surface); color: var(--lp-text); }
+    .nav-item.active {
+      background: var(--lp-primary-dim); color: var(--lp-primary);
+      font-weight: 600;
+    }
+    .nav-item .dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: currentColor; opacity: .5; flex-shrink: 0;
+    }
+    .nav-item.active .dot { opacity: 1; }
+
+    .main {
+      padding: 32px 40px 60px;
+      overflow-x: auto;
+    }
+    .main-head {
+      display: flex; align-items: flex-end; justify-content: space-between;
+      gap: 16px; margin-bottom: 28px; flex-wrap: wrap;
+    }
+    .main-head h2 {
+      font-size: 28px; font-weight: 700; letter-spacing: -0.03em;
+    }
+    .main-head p { color: var(--lp-text-2); font-size: 14px; margin-top: 6px; max-width: 520px; }
+    .badge-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      font-size: 11px; font-weight: 600; padding: 5px 10px;
+      border-radius: 999px; border: 1px solid var(--lp-border);
+      color: var(--lp-text-2); background: var(--lp-bg-elevated);
+    }
+    .badge.done { color: var(--lp-primary); border-color: var(--lp-primary-soft); background: var(--lp-primary-dim); }
+    .badge.plan { color: #FBBF24; border-color: rgba(251, 191, 36, .3); background: rgba(251, 191, 36, .1); }
+
+    .screen-panel { display: none; }
+    .screen-panel.active { display: block; }
+
+    .phone-row {
+      display: flex; flex-wrap: wrap; gap: 36px; align-items: flex-start;
+    }
+    .phone-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+    .phone-caption {
+      font-size: 12px; color: var(--lp-text-3); font-family: var(--mono);
+      text-align: center;
+    }
+    .phone-caption strong { color: var(--lp-text-2); font-weight: 500; display: block; margin-bottom: 2px; font-family: var(--font); font-size: 13px; }
+
+    /* ── Phone chrome ── */
+    .phone {
+      width: var(--phone-w);
+      height: var(--phone-h);
+      background: var(--lp-bg);
+      border-radius: 36px;
+      border: 2px solid #2A3340;
+      box-shadow:
+        0 0 0 1px rgba(255,255,255,.04),
+        0 24px 64px rgba(0,0,0,.55),
+        inset 0 1px 0 rgba(255,255,255,.06);
+      overflow: hidden;
+      position: relative;
+      display: flex; flex-direction: column;
+    }
+    .phone.landscape {
+      width: 640px; height: 360px; border-radius: 24px;
+    }
+    .status-bar {
+      height: 28px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 22px 0 28px;
+      font-size: 11px; font-weight: 600; color: var(--lp-text);
+      z-index: 5;
+    }
+    .status-bar .right { display: flex; gap: 5px; align-items: center; font-size: 10px; }
+    .phone-body {
+      flex: 1; overflow: hidden; display: flex; flex-direction: column;
+      position: relative;
+    }
+
+    /* ── Shared UI bits ── */
+    .topbar {
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 16px 12px; flex-shrink: 0;
+    }
+    .topbar h3 { flex: 1; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+    .icon-btn {
+      width: 36px; height: 36px; border-radius: 10px;
+      border: 0; background: transparent; color: var(--lp-text);
+      display: grid; place-items: center; cursor: pointer;
+      font-size: 18px; line-height: 1;
+    }
+    .icon-btn:hover { background: var(--lp-surface); }
+    .search-bar {
+      margin: 0 16px 12px; padding: 10px 14px;
+      background: var(--lp-surface); border-radius: 12px;
+      display: flex; align-items: center; gap: 8px;
+      color: var(--lp-text-3); font-size: 13px;
+    }
+    .chip-row {
+      display: flex; gap: 8px; padding: 0 16px 12px; overflow-x: auto;
+    }
+    .chip {
+      flex-shrink: 0; padding: 6px 12px; border-radius: 999px;
+      font-size: 12px; font-weight: 500;
+      background: var(--lp-surface); color: var(--lp-text-2); border: 0;
+      cursor: pointer; font-family: inherit;
+    }
+    .chip.on { background: var(--lp-primary-dim); color: var(--lp-primary); }
+
+    .scroll { flex: 1; overflow-y: auto; padding: 0 16px 20px; }
+    .scroll::-webkit-scrollbar { width: 0; }
+
+    /* Folder list (平铺列表，非方格) */
+    .folder-list { display: flex; flex-direction: column; gap: 8px; }
+    .folder-row {
+      display: flex; align-items: center; gap: 12px;
+      padding: 8px 10px; background: var(--lp-surface);
+      border-radius: var(--radius); cursor: pointer;
+      border: 1px solid transparent;
+      transition: border-color .15s, background .15s;
+    }
+    .folder-row:hover {
+      border-color: var(--lp-primary-soft);
+      background: var(--lp-primary-dim);
+    }
+    .folder-cover {
+      width: 72px; height: 48px; border-radius: 8px;
+      background: var(--lp-thumb); flex-shrink: 0;
+      position: relative; overflow: hidden;
+    }
+    .folder-cover img, .thumb img {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+    }
+    .grad {
+      position: absolute; inset: 0;
+      background: linear-gradient(to top, rgba(0,0,0,.55) 0%, transparent 55%);
+    }
+    .folder-meta { flex: 1; min-width: 0; }
+    .folder-meta .name {
+      font-size: 14px; font-weight: 600; white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis;
+    }
+    .folder-meta .count { font-size: 11px; color: var(--lp-text-3); margin-top: 3px; }
+    .folder-chevron { color: var(--lp-text-3); font-size: 16px; flex-shrink: 0; padding-right: 4px; }
+    .refresh-toast {
+      display: none; align-items: center; justify-content: center; gap: 6px;
+      margin: 0 16px 10px; padding: 8px 12px;
+      background: var(--lp-primary-dim); border: 1px solid var(--lp-primary-soft);
+      border-radius: 10px; font-size: 12px; color: var(--lp-primary); font-weight: 500;
+    }
+    .refresh-toast.show { display: flex; }
+    .icon-btn.spinning { animation: spin .7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Video rows */
+    .video-row {
+      display: flex; gap: 12px; padding: 10px;
+      background: var(--lp-surface); border-radius: var(--radius);
+      margin-bottom: 10px; cursor: pointer;
+      border: 1px solid transparent;
+      align-items: center;
+    }
+    .video-row:hover, .video-row.selected {
+      border-color: var(--lp-primary-soft);
+      background: var(--lp-primary-dim);
+    }
+    .thumb {
+      width: 128px; height: 72px; border-radius: 10px;
+      background: var(--lp-thumb); flex-shrink: 0;
+      position: relative; overflow: hidden;
+    }
+    .badge-fmt {
+      position: absolute; top: 5px; left: 5px;
+      font-size: 9px; font-weight: 700; letter-spacing: .04em;
+      padding: 2px 5px; border-radius: 4px;
+      background: rgba(0,0,0,.65); color: #fff;
+    }
+    .badge-dur {
+      position: absolute; bottom: 5px; right: 5px;
+      font-size: 10px; font-weight: 600; font-family: var(--mono);
+      padding: 1px 5px; border-radius: 4px;
+      background: rgba(0,0,0,.7); color: #fff;
+    }
+    .badge-resume, .badge-done {
+      position: absolute; top: 5px; right: 5px;
+      font-size: 9px; font-weight: 700; padding: 2px 5px; border-radius: 4px;
+    }
+    .badge-resume { background: var(--lp-primary); color: #042F2E; }
+    .badge-done { background: var(--lp-success); color: #064E3B; }
+    .prog-bar {
+      position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
+      background: rgba(255,255,255,.15);
+    }
+    .prog-bar > i {
+      display: block; height: 100%;
+      background: var(--lp-primary);
+    }
+    .prog-bar.done > i { background: var(--lp-success); width: 100% !important; }
+    .video-info { flex: 1; min-width: 0; }
+    .video-info .title {
+      font-size: 13px; font-weight: 600;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .video-info .meta { font-size: 11px; color: var(--lp-text-3); margin-top: 4px; }
+    .more-btn {
+      width: 32px; height: 32px; border: 0; background: transparent;
+      color: var(--lp-text-3); font-size: 18px; cursor: pointer; border-radius: 8px;
+    }
+    .more-btn:hover { background: var(--lp-surface-2); color: var(--lp-text); }
+
+    /* FAB / bottom actions */
+    .fab-row {
+      position: absolute; bottom: 20px; left: 16px; right: 16px;
+      display: flex; gap: 10px; justify-content: flex-end;
+      pointer-events: none;
+    }
+    .fab {
+      pointer-events: auto;
+      height: 48px; padding: 0 18px; border-radius: 14px;
+      border: 0; background: var(--lp-primary); color: #042F2E;
+      font-weight: 700; font-size: 13px; font-family: inherit;
+      display: flex; align-items: center; gap: 8px; cursor: pointer;
+      box-shadow: 0 8px 24px rgba(45, 212, 191, .35);
+    }
+    .fab.ghost {
+      background: var(--lp-surface-2); color: var(--lp-text);
+      box-shadow: 0 8px 24px rgba(0,0,0,.4);
+    }
+
+    /* Permission */
+    .perm-hero {
+      flex: 1; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      padding: 32px 28px; text-align: center; gap: 16px;
+    }
+    .perm-icon {
+      width: 88px; height: 88px; border-radius: 24px;
+      background: var(--lp-primary-dim);
+      display: grid; place-items: center; font-size: 40px;
+      border: 1px solid var(--lp-primary-soft);
+    }
+    .perm-hero h3 { font-size: 20px; font-weight: 700; }
+    .perm-hero p { font-size: 13px; color: var(--lp-text-2); line-height: 1.55; }
+    .btn-primary {
+      width: 100%; height: 48px; border: 0; border-radius: 14px;
+      background: var(--lp-primary); color: #042F2E;
+      font-weight: 700; font-size: 15px; font-family: inherit; cursor: pointer;
+    }
+    .btn-ghost {
+      width: 100%; height: 44px; border: 1px solid var(--lp-border);
+      border-radius: 14px; background: transparent; color: var(--lp-text-2);
+      font-size: 14px; font-family: inherit; cursor: pointer; margin-top: 10px;
+    }
+
+    /* Settings */
+    .setting-group { margin-bottom: 20px; }
+    .setting-group h4 {
+      font-size: 11px; font-weight: 600; letter-spacing: .06em;
+      text-transform: uppercase; color: var(--lp-text-3);
+      padding: 0 4px 8px;
+    }
+    .setting-list {
+      background: var(--lp-surface); border-radius: var(--radius);
+      overflow: hidden; border: 1px solid var(--lp-border);
+    }
+    .setting-row {
+      display: flex; align-items: center; gap: 12px;
+      padding: 14px 14px; border-bottom: 1px solid var(--lp-border);
+      cursor: pointer;
+    }
+    .setting-row:last-child { border-bottom: 0; }
+    .setting-row .label { flex: 1; font-size: 14px; font-weight: 500; }
+    .setting-row .value { font-size: 12px; color: var(--lp-text-3); }
+    .toggle {
+      width: 42px; height: 24px; border-radius: 12px;
+      background: var(--lp-thumb); position: relative; flex-shrink: 0;
+    }
+    .toggle.on { background: var(--lp-primary); }
+    .toggle::after {
+      content: ""; position: absolute; top: 3px; left: 3px;
+      width: 18px; height: 18px; border-radius: 50%; background: #fff;
+      transition: transform .2s;
+    }
+    .toggle.on::after { transform: translateX(18px); }
+
+    /* Dialogs */
+    .overlay {
+      position: absolute; inset: 0; background: rgba(0,0,0,.55);
+      display: flex; align-items: flex-end; justify-content: center;
+      z-index: 20; padding: 16px;
+    }
+    .overlay.center { align-items: center; }
+    .sheet {
+      width: 100%; background: var(--lp-bg-elevated);
+      border-radius: 20px 20px 16px 16px;
+      border: 1px solid var(--lp-border);
+      padding: 20px 18px 18px;
+    }
+    .dialog {
+      width: 100%; max-width: 300px;
+      background: var(--lp-bg-elevated);
+      border-radius: 18px; border: 1px solid var(--lp-border);
+      padding: 22px 18px 16px; text-align: center;
+    }
+    .dialog h4 { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
+    .dialog p { font-size: 13px; color: var(--lp-text-2); line-height: 1.5; margin-bottom: 18px; }
+    .dialog-actions { display: flex; gap: 10px; }
+    .dialog-actions button {
+      flex: 1; height: 42px; border-radius: 12px; border: 0;
+      font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    .dialog-actions .cancel { background: var(--lp-surface); color: var(--lp-text-2); }
+    .dialog-actions .ok { background: var(--lp-primary); color: #042F2E; }
+    .dialog-actions .danger { background: var(--lp-danger); color: #fff; }
+
+    /* Detail */
+    .detail-cover {
+      height: 180px; background: var(--lp-thumb); position: relative;
+      margin: 0 -16px 16px;
+    }
+    .detail-cover .grad { background: linear-gradient(to top, var(--lp-bg) 0%, transparent 60%); }
+    .detail-title { font-size: 18px; font-weight: 700; margin-bottom: 16px; }
+    .kv { display: grid; gap: 10px; }
+    .kv-row {
+      display: flex; justify-content: space-between; gap: 12px;
+      padding: 10px 0; border-bottom: 1px solid var(--lp-border);
+      font-size: 13px;
+    }
+    .kv-row .k { color: var(--lp-text-3); }
+    .kv-row .v { color: var(--lp-text); text-align: right; word-break: break-all; max-width: 60%; font-family: var(--mono); font-size: 11px; }
+
+    /* Sniff */
+    .url-bar {
+      margin: 0 12px 10px; padding: 8px 12px;
+      background: var(--lp-surface); border-radius: 12px;
+      display: flex; align-items: center; gap: 8px;
+      font-size: 12px; color: var(--lp-text-2);
+    }
+    .url-bar .lock { color: var(--lp-success); }
+    .url-bar input {
+      flex: 1; border: 0; background: transparent; color: var(--lp-text);
+      font-family: var(--mono); font-size: 11px; outline: none;
+    }
+    .web-frame {
+      flex: 1; background: #000; position: relative; overflow: hidden;
+      display: flex; flex-direction: column;
+    }
+    .web-player {
+      height: 200px; background:
+        linear-gradient(160deg, #1e3a5f 0%, #0f172a 40%, #334155 100%);
+      position: relative; flex-shrink: 0;
+    }
+    .web-player.movie {
+      background: linear-gradient(160deg, #7f1d1d 0%, #1c1917 50%, #450a0a 100%);
+    }
+    .web-ctrl {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: 10px 12px; color: #fff;
+    }
+    .web-ctrl-top, .web-ctrl-bot { display: flex; align-items: center; gap: 10px; }
+    .web-ctrl-bot { justify-content: space-between; }
+    .seek {
+      flex: 1; height: 3px; background: rgba(255,255,255,.25); border-radius: 2px;
+      position: relative; margin: 0 8px;
+    }
+    .seek > i { position: absolute; left: 0; top: 0; bottom: 0; width: 12%; background: #fff; border-radius: 2px; }
+    .seek > i::after {
+      content: ""; position: absolute; right: -5px; top: 50%;
+      width: 10px; height: 10px; border-radius: 50%; background: #fff;
+      transform: translateY(-50%);
+    }
+    .dl-btn-web {
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      font-size: 10px; color: #fff;
+    }
+    .action-strip {
+      display: flex; background: #111; border-bottom: 1px solid #222;
+    }
+    .action-strip button {
+      flex: 1; padding: 12px 0; border: 0; background: transparent;
+      color: #ddd; font-size: 12px; font-family: inherit; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+    }
+    .action-strip button:hover { color: var(--lp-primary); }
+    .web-info { padding: 14px 16px; background: #0a0a0a; flex: 1; }
+    .web-info h4 { font-size: 16px; margin-bottom: 10px; }
+    .src-tabs { display: flex; gap: 16px; margin-bottom: 12px; font-size: 13px; color: var(--lp-text-3); }
+    .src-tabs .on { color: #60A5FA; border-bottom: 2px solid #60A5FA; padding-bottom: 4px; }
+    .ep-grid {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px;
+    }
+    .ep {
+      aspect-ratio: 1; border-radius: 10px; background: #1f1f1f;
+      display: grid; place-items: center; font-size: 14px; font-weight: 600;
+      color: #eee; border: 0; cursor: pointer; font-family: inherit;
+      position: relative;
+    }
+    .ep.on { background: #2a2a2a; outline: 1px solid #60A5FA; }
+    .ep.picked { background: #fff; color: #2563EB; }
+    .ep .eq {
+      position: absolute; bottom: 4px; left: 4px;
+      width: 10px; height: 8px;
+      background: linear-gradient(90deg, currentColor 2px, transparent 2px, transparent 4px, currentColor 4px, currentColor 6px, transparent 6px, transparent 8px, currentColor 8px);
+      opacity: .8;
+    }
+
+    /* Download sheet */
+    .sheet-head {
+      display: flex; align-items: center; gap: 10px; margin-bottom: 14px;
+    }
+    .sheet-head h4 { flex: 1; font-size: 15px; font-weight: 700; }
+    .quality {
+      font-size: 12px; color: #60A5FA; display: flex; align-items: center; gap: 2px;
+    }
+    .sheet-foot {
+      display: flex; align-items: center; gap: 0; margin-top: 16px;
+      border-top: 1px solid var(--lp-border); padding-top: 14px;
+    }
+    .sheet-foot button {
+      flex: 1; border: 0; background: transparent; color: var(--lp-text);
+      font-family: inherit; font-size: 13px; font-weight: 600;
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+      cursor: pointer; padding: 8px;
+    }
+    .sheet-foot .divider { width: 1px; height: 24px; background: var(--lp-border); }
+
+    /* Download tasks */
+    .task-card {
+      background: var(--lp-surface); border-radius: var(--radius);
+      padding: 14px; margin-bottom: 10px; border: 1px solid var(--lp-border);
+    }
+    .task-card .t-title { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+    .task-card .t-meta { font-size: 11px; color: var(--lp-text-3); margin-bottom: 10px; }
+    .task-prog {
+      height: 4px; background: var(--lp-thumb); border-radius: 2px; overflow: hidden; margin-bottom: 10px;
+    }
+    .task-prog > i { display: block; height: 100%; background: var(--lp-primary); }
+    .task-actions { display: flex; gap: 8px; }
+    .task-actions button {
+      flex: 1; height: 32px; border-radius: 8px; border: 0;
+      background: var(--lp-surface-2); color: var(--lp-text-2);
+      font-size: 12px; font-family: inherit; cursor: pointer;
+    }
+
+    /* Player landscape */
+    .player-stage {
+      flex: 1; background:
+        linear-gradient(135deg, #1e293b 0%, #0f172a 40%, #334155 100%);
+      position: relative;
+    }
+    .player-ui {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: 8px 12px 8px;
+      background: linear-gradient(to bottom, rgba(0,0,0,.5) 0%, transparent 22%, transparent 72%, rgba(0,0,0,.65) 100%);
+    }
+    .player-top, .player-bot { display: flex; align-items: center; gap: 6px; }
+    .player-title { flex: 1; font-size: 13px; font-weight: 600; }
+    .player-icons { display: flex; gap: 2px; }
+    .p-icon {
+      width: 28px; height: 28px; border: 0; background: transparent;
+      color: #fff; font-size: 13px; cursor: pointer; border-radius: 6px;
+      display: grid; place-items: center;
+    }
+    .p-icon:hover { background: rgba(255,255,255,.12); }
+    .p-icon.side-mid {
+      position: absolute; top: 50%; transform: translateY(-50%);
+      width: 36px; height: 36px; font-size: 16px;
+      background: rgba(0,0,0,.35); border-radius: 50%;
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,.12);
+      z-index: 3;
+    }
+    .p-icon.side-mid.left { left: 10px; }
+    .p-icon.side-mid.right { right: 10px; }
+    .p-icon.side-mid:hover { background: rgba(0,0,0,.55); }
+    .player-controls {
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .player-seek {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 10px; font-family: var(--mono); color: rgba(255,255,255,.85);
+    }
+    .player-seek .bar {
+      flex: 1; height: 3px; background: rgba(255,255,255,.25); border-radius: 2px; position: relative;
+    }
+    .player-seek .bar > i {
+      position: absolute; left: 0; top: 0; bottom: 0; width: 38%;
+      background: var(--lp-primary); border-radius: 2px;
+    }
+    .player-seek .bar > i::after {
+      content: ""; position: absolute; right: -4px; top: 50%;
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--lp-primary); transform: translateY(-50%);
+      box-shadow: 0 0 0 2px rgba(45,212,191,.3);
+    }
+    .player-bot .p-icon { width: 26px; height: 26px; font-size: 12px; }
+    .player-bot .p-icon.play { width: 30px; height: 30px; font-size: 15px; }
+    .gesture-hint {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      background: rgba(0,0,0,.55); backdrop-filter: blur(8px);
+      padding: 10px 16px; border-radius: 12px;
+      font-size: 13px; font-weight: 600; color: #fff;
+      display: none; align-items: center; gap: 8px;
+      border: 1px solid rgba(255,255,255,.1);
+      pointer-events: none; z-index: 2;
+    }
+    .gesture-hint.show { display: flex; }
+    .tap-center {
+      position: absolute; top: 22%; bottom: 28%; left: 28%; right: 28%;
+      z-index: 1; cursor: pointer;
+    }
+
+    /* Speed panel */
+    .speed-grid {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px;
+    }
+    .speed-grid button {
+      height: 40px; border-radius: 10px; border: 0;
+      background: var(--lp-surface); color: var(--lp-text-2);
+      font-family: var(--mono); font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .speed-grid button.on {
+      background: var(--lp-primary-dim); color: var(--lp-primary);
+      outline: 1px solid var(--lp-primary-soft);
+    }
+
+    /* Clip panel */
+    .clip-row {
+      display: flex; gap: 8px; margin: 12px 0;
+    }
+    .clip-row button {
+      flex: 1; height: 40px; border-radius: 10px; border: 1px solid var(--lp-border);
+      background: var(--lp-surface); color: var(--lp-text);
+      font-size: 12px; font-weight: 600; font-family: inherit; cursor: pointer;
+    }
+    .clip-row button.set { border-color: var(--lp-primary); color: var(--lp-primary); background: var(--lp-primary-dim); }
+    .clip-times {
+      display: flex; justify-content: space-between;
+      font-family: var(--mono); font-size: 12px; color: var(--lp-text-2);
+      margin-bottom: 8px;
+    }
+
+    /* Flow map */
+    .flow {
+      background: var(--lp-bg-elevated);
+      border: 1px solid var(--lp-border);
+      border-radius: 20px;
+      padding: 28px 32px;
+      max-width: 960px;
+    }
+    .flow h3 { font-size: 16px; margin-bottom: 20px; }
+    .flow-tree {
+      font-family: var(--mono); font-size: 12.5px; line-height: 1.85;
+      color: var(--lp-text-2); white-space: pre;
+    }
+    .flow-tree .hl { color: var(--lp-primary); }
+    .flow-tree .dim { color: var(--lp-text-3); }
+
+    .hint-bar {
+      margin-top: 24px; padding: 14px 16px;
+      background: var(--lp-primary-dim);
+      border: 1px solid var(--lp-primary-soft);
+      border-radius: 12px; font-size: 13px; color: var(--lp-primary);
+      max-width: 640px;
+    }
+
+    /* Fake image gradients as covers */
+    .c1 { background: linear-gradient(145deg, #0ea5e9, #1e3a5f 60%, #0f172a); }
+    .c2 { background: linear-gradient(145deg, #f59e0b, #7c2d12 55%, #1c1917); }
+    .c3 { background: linear-gradient(145deg, #a78bfa, #4c1d95 50%, #1e1b4b); }
+    .c4 { background: linear-gradient(145deg, #34d399, #065f46 55%, #022c22); }
+    .c5 { background: linear-gradient(145deg, #fb7185, #9f1239 50%, #1c1917); }
+    .c6 { background: linear-gradient(145deg, #38bdf8, #0c4a6e 60%, #082f49); }
+
+    @media (max-width: 900px) {
+      .shell { grid-template-columns: 1fr; }
+      .sidebar { position: relative; height: auto; border-right: 0; border-bottom: 1px solid var(--lp-border); }
+      .main { padding: 24px 16px 48px; }
+      .phone.landscape { width: min(100%, 640px); height: auto; aspect-ratio: 16/9; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">V</div>
+        <h1>VideoPlay</h1>
+      </div>
+      <div class="brand-sub">原型图 · PRD V1.2</div>
+
+      <div class="nav-group">
+        <div class="nav-label">总览</div>
+        <button class="nav-item active" data-screen="flow"><span class="dot"></span>页面结构</button>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label">本地播放</div>
+        <button class="nav-item" data-screen="perm"><span class="dot"></span>权限引导</button>
+        <button class="nav-item" data-screen="home"><span class="dot"></span>首页 · 文件夹</button>
+        <button class="nav-item" data-screen="folder"><span class="dot"></span>文件夹内列表</button>
+        <button class="nav-item" data-screen="resume"><span class="dot"></span>续播询问</button>
+        <button class="nav-item" data-screen="detail"><span class="dot"></span>视频详情</button>
+        <button class="nav-item" data-screen="delete"><span class="dot"></span>删除确认</button>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label">播放器</div>
+        <button class="nav-item" data-screen="player"><span class="dot"></span>横屏播放</button>
+        <button class="nav-item" data-screen="speed"><span class="dot"></span>倍速面板</button>
+        <button class="nav-item" data-screen="clip"><span class="dot"></span>片段截取</button>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label">嗅探下载</div>
+        <button class="nav-item" data-screen="sniff-tv"><span class="dot"></span>剧集页 · 嗅探</button>
+        <button class="nav-item" data-screen="sniff-ep"><span class="dot"></span>选集下载</button>
+        <button class="nav-item" data-screen="sniff-movie"><span class="dot"></span>电影 · 下载</button>
+        <button class="nav-item" data-screen="tasks"><span class="dot"></span>下载队列</button>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label">设置</div>
+        <button class="nav-item" data-screen="settings"><span class="dot"></span>设置页</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- ════════ FLOW ════════ -->
+      <section class="screen-panel active" id="flow">
+        <div class="main-head">
+          <div>
+            <h2>页面结构</h2>
+            <p>按 PRD 两级目录 + 嗅探独立入口整理的信息架构。左侧切换各屏高保真原型。</p>
+          </div>
+          <div class="badge-row">
+            <span class="badge done">深色令牌</span>
+            <span class="badge done">LpPrimary #2DD4BF</span>
+          </div>
+        </div>
+        <div class="flow">
+          <h3>信息架构</h3>
+          <div class="flow-tree"><span class="hl">PermissionGate</span> <span class="dim">首次启动</span>
+  └─ 授权通过
+       │
+       ├─ <span class="hl">HomeScreen</span> 文件夹列表（平铺）
+       │    ├─ 进入自动扫描 · 手动刷新 · 搜索 / 排序 / 多选删除
+       │    ├─ <span class="hl">FolderScreen</span> 视频列表
+       │    │    ├─ 搜索 · 排序（含剧集自然序）· 多选 · 「…」菜单
+       │    │    ├─ <span class="hl">ResumeDialog</span> 继续 / 从头
+       │    │    ├─ <span class="hl">DetailSheet</span> 视频详情
+       │    │    ├─ <span class="hl">DeleteDialog</span> 二次确认
+       │    │    └─ <span class="hl">PlayerScreen</span> 强制横屏
+       │    │         ├─ 左中锁屏 · 右中截图 · 中区双击暂停/播放
+       │    │         ├─ 手势：亮度 / 音量 / Seek · 双击左右快进退
+       │    │         ├─ 倍速面板 · 截取面板
+       │    │         └─ 上一集 / 下一集
+       │    │
+       │    ├─ <span class="hl">SniffScreen</span> 网页嗅探（下载图标入口）
+       │    │    ├─ URL 输入 → 页面渲染
+       │    │    ├─ 剧集：选集面板 · 下载全部
+       │    │    ├─ 电影：下载 / 隐私下载
+       │    │    └─ <span class="hl">DownloadTasks</span> 队列 · 暂停续传
+       │    │
+       │    └─ <span class="hl">SettingsScreen</span>
+       │         路径 · 倍速 · 过滤 · 续播 · 硬解 · 清记录
+       │
+       └─ 拒绝 → 停留引导页（去设置）</div>
+        </div>
+        <div class="hint-bar">点击左侧导航查看各屏原型 · 手机框内元素可点击跳转相关流程。</div>
+      </section>
+
+      <!-- ════════ PERMISSION ════════ -->
+      <section class="screen-panel" id="perm">
+        <div class="main-head">
+          <div>
+            <h2>权限引导</h2>
+            <p>首次启动 PermissionGate；拒绝或永久拒绝时停留此页，提供「去设置」。</p>
+          </div>
+          <div class="badge-row"><span class="badge done">已实现</span></div>
+        </div>
+        <div class="phone-row">
+          <div class="phone-wrap">
+            <div class="phone">
+              <div class="status-bar"><span>9:41</span><span class="right">5G · 100%</span></div>
+              <div class="phone-body">
+                <div class="perm-hero">
+                  <div class="perm-icon">🎬</div>
+                  <h3>需要访问视频</h3>
+                  <p>VideoPlay 仅在本机扫描与播放视频，不会上传内容。请授予媒体访问权限以继续。</p>
+                  <div style="width:100%;margin-top:12px">
+                    <button class="btn-primary" onclick="go('home')">允许访问</button>
+                    <button class="btn-ghost">去设置</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="phone-caption"><strong>首次授权</strong>READ_MEDIA_VIDEO / READ_EXTERNAL_STORAGE</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ════════ HOME ════════ -->
+      <section class="screen-panel" id="home">
+        <div class="main-head">
+          <div>
+            <h2>首页 · 文件夹列表</h2>
+            <p>平铺列表模式。每次进入自动扫描增量变化；顶栏提供手动刷新。封面 · 文件夹名 · 数量。</p>
+          </div>
+          <div class="badge-row"><span class="badge done">已实现</span><span class="badge done">自动+手动刷新</span></div>
+        </div>
+        <div class="phone-row">
+          <div class="phone-wrap">
+            <div class="phone">
+              <div class="status-bar"><span>9:41</span><span class="right">5G · 100%</span></div>
+              <div class="phone-body">
+                <div class="topbar">
+                  <h3>VideoPlay</h3>
+                  <button class="icon-btn" id="homeRefreshBtn" title="刷新扫描" onclick="simulateHomeRefresh()">↻</button>
+                  <button class="icon-btn" title="排序">⇅</button>
+                  <button class="icon-btn" title="嗅探下载" onclick="go('sniff-tv')">↓</button>
+                  <button class="icon-btn" title="设置" onclick="go('settings')">⚙</button>
+                </div>
+                <div class="search-bar">⌕ 搜索文件夹…</div>
+                <div class="refresh-toast" id="homeRefreshToast">↻ 已同步 · 新增 1 · 移除 0</div>
+                <div class="chip-row">
+                  <button class="chip on">名称</button>
+                  <button class="chip">大小</button>
+                  <button class="chip">时长</button>
+                  <button class="chip">修改时间</button>
+                </div>
+                <div class="scroll">
+                  <div class="folder-list">
+                    <div class="folder-row" onclick="go('folder')">
+                      <div class="folder-cover c1"><div class="grad"></div></div>
+                      <div class="folder-meta"><div class="name">Camera</div><div class="count">24 个视频</div></div>
+                      <span class="folder-chevron">›</span>
+                    </div>
+                    <div class="folder-row" onclick="go('folder')">
+                      <div class="folder-cover c2"><div class="grad"></div></div>
+                      <div class="folder-meta"><div class="name">LocalPlay</div><div class="count">18 个视频</div></div>
+                      <span class="folder-chevron">›</span>
+                    </div>
+                    <div class="folder-row" onclick="go('folder')">
+                      <div class="folder-cover c3"><div class="grad"></div></div>
+                      <div class="folder-meta"><div class="name">Download</div><div class="count">7 个视频</div></div>
+                      <span class="folder-chevron">›</span>
+                    </div>
+                    <div class="folder-row" onclick="go('folder')">
+                      <div class="folder-cover c4"><div class="grad"></div></div>
+                      <div class="folder-meta"><div class="name">Movies</div><div class="count">3 个视频</div></div>
+                      <span class="folder-chevron">›</span>
+                    </div>
+                    <div class="folder-row" onclick="go('folder')">
+                      <div class="folder-cover c5"><div class="grad"></div></div>
+                      <div class="folder-meta"><div class="name">课程录屏</div><div class="count">12 个视频</div></div>
+                      <span class="folder-chevron">›</span>
+                    </div>
+                    <div class="folder-row" onclick="go('folder')">
+                      <div class="folder-cover c6"><div class="grad"></div></div>
+                      <div class="folder-meta"><div class="name">Clips</div><div class="count">5 个视频</div></div>
+                      <span class="folder-chevron">›</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="phone-caption"><strong>HomeScreen</strong>列表平铺 · 进入自动刷新 · ↻ 手动扫描</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ════════ FOLDER ════════ -->
+      <section class="screen-panel" id="folder">
+        <div class="main-head">
+          <div>
+            <h2>文件夹内视频列表</h2>
+            <p>新增排序入口；「剧集模式」按季→集自然序（S01E02 &lt; S01E10，第一季在第二季前）。</p>
+          </div>
+          <div class="badge-row"><span class="badge done">已实现</span><span class="badge done">剧集自然序</span></div>
+        </div>
+        <div class="phone-row">
+          <div class="phone-wrap">
+            <div class="phone">
+              <div class="status-bar"><span>9:41</span><span class="right">5G · 100%</span></div>
+              <div class="phone-body">
+                <div class="topbar">
+                  <button class="icon-btn" onclick="go('home')">←</button>
+                  <h3>LocalPlay</h3>
+                  <button class="icon-btn" title="排序" onclick="toggleFolderSortSheet()">⇅</button>
+                  <button class="icon-btn" title="多选">☑</button>
+                </div>
+                <div class="search-bar">⌕ 搜索文件名…</div>
+                <div class="chip-row" id="folderSortChips">
+                  <button class="chip" data-sort="name">名称</button>
+                  <button class="chip on" data-sort="episode">剧集模式</button>
+                  <button class="chip" data-sort="size">大小</button>
+                  <button class="chip" data-sort="duration">时长</button>
+                  <button class="chip" data-sort="mtime">修改时间</button>
+                </div>
+                <div class="scroll" id="folderVideoList">
+                  <div class="video-row" data-title="绝命毒师 S01E02" onclick="go('resume')">
+                    <div class="thumb c2">
+                      <div class="grad"></div>
+                      <span class="badge-fmt">MP4</span>
+                      <span class="badge-resume">续播</span>
+                      <span class="badge-dur">00:47:12</span>
+                      <div class="prog-bar"><i style="width:38%"></i></div>
+                    </div>
+                    <div class="video-info">
+                      <div class="title">绝命毒师 S01E02</div>
+                      <div class="meta">1920×1080 · 620 MB</div>
+                    </div>
+                    <button class="more-btn" onclick="event.stopPropagation();go('detail')">⋯</button>
+                  </div>
+                  <div class="video-row" data-title="绝命毒师 S01E10" onclick="go('player')">
+                    <div class="thumb c1">
+                      <div class="grad"></div>
+                      <span class="badge-fmt">MP4</span>
+                      <span class="badge-dur">00:48:05</span>
+                    </div>
+                    <div class="video-info">
+                      <div class="title">绝命毒师 S01E10</div>
+                      <div class="meta">1920×1080 · 640 MB</div>
+                    </div>
+                    <button class="more-btn" onclick="event.stopPropagation();go('detail')">⋯</button>
+                  </div>
+                  <div class="video-row" data-title="绝命毒师 S02E01">
+                    <div class="thumb c3">
+                      <div class="grad"></div>
+                      <span class="badge-fmt">MP4</span>
+                      <span class="badge-done">已看完</span>
+                      <span class="badge-dur">00:47:40</span>
+                      <div class="prog-bar done"><i style="width:100%"></i></div>
+                    </div>
+                    <div class="video-info">
+                      <div class="title">绝命毒师 S02E01</div>
+                      <div class="meta">1920×1080 · 630 MB</div>
+                    </div>
+                    <button class="more-btn">⋯</button>
+                  </div>
+                  <div class="video-row" data-title="绝命毒师 S02E10">
+                    <div class="thumb c6">
+                      <div class="grad"></div>
+                      <span class="badge-fmt">MP4</span>
+                      <span class="badge-dur">00:49:02</span>
+                    </div>
+                    <div class="video-info">
+                      <div class="title">绝命毒师 S02E10</div>
+                      <div class="meta">1920×1080 · 680 MB</div>
+                    </div>
+                    <button class="more-btn">⋯</button>
+                  </div>
+                  <div class="video-row" data-title="绝命毒师 S03E02" onclick="go('resume')">
+                    <div class="thumb c5">
+                      <div class="grad"></div>
+                      <span class="badge-fmt">MP4</span>
+                      <span class="badge-resume">续播</span>
+                      <span class="badge-dur">01:28:40</span>
+                      <div class="prog-bar"><i style="width:22%"></i></div>
+                    </div>
+                    <div class="video-info">
+                      <div class="title">绝命毒师 S03E02</div>
+                      <div class="meta">1920×1080 · 1.2 GB</div>
+                    </div>
+                    <button class="more-btn" onclick="event.stopPropagation();go('detail')">⋯</button>
+                  </div>
+                  <div class="video-row" data-title="醉人的疯狂 HD" onclick="go('player')">
+                    <div class="thumb c4">
+                      <div class="grad"></div>
+                      <span class="badge-fmt">MP4</span>
+                      <span class="badge-dur">01:38:43</span>
+                    </div>
+                    <div class="video-info">
+                      <div class="title">醉人的疯狂 HD</div>
+                      <div class="meta">1920×1080 · 2.1 GB</div>
+                    </div>
+                    <button class="more-btn" onclick="event.stopPropagation();go('detail')">⋯</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="phone-caption"><strong>FolderScreen</strong>剧集模式：S01E02 → S01E10 → S02E01 → S02E10</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ════════ RESUME ════════ -->
+      <section class="screen-panel" id="resume">
+        <div class="main-head">
+          <div>
+            <h2>续播询问</h2>
+            <p>点击有进度视频时弹出；设置可改为始终续播 / 始终从头。</p>
+          </div>
+          <div class="badge-row"><span class="badge done">已实现</span></div>
+        </div>
+        <div class="phone-row">
+          <div class="phone-wrap">
+            <div class="phone">
+              <div class="status-bar"><span>9:41</span><span class="right">5G · 100%</span></div>
+              <div class="phone-body" style="opacity:.45;pointer-events:none">
+                <div class="topbar"><button class="icon-btn">←</button><h3>LocalPlay</h3></div>
+                <div class="scroll" style="padding-top:8px">
+                  <div class="video-row selected">
+                    <div class="thumb c2"><span class="badge-resume">续播</span><div class="prog-bar"><i style="width:38%"></i></div></div>
+                    <div class="video-info"><div class="title">绝命毒师 S03E02</div><div class="meta">1920×1080 · 1.2 GB</div></div>
+                  </div>
+                </div>
+              </div>
+              <div class="overlay center">
+                <div class="dialog">
+                  <h4>继续播放？</h4>
+                  <p>上次看到 <strong style="color:var(--lp-primary)">00:33:12</strong><br/>共 01:28:40</p>
+                  <div class="dialog-actions">
+                    <button class="cancel" onclick="go('player')">从头播放</button>
+                    <button class="ok" onclick="go('player')">继续播放</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="phone-caption"><strong>ResumeDialog</strong></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ════════ DETAIL ════════ -->
+      <section class="screen-panel" id="detail">
+        <div class="main-head">
+          <div>
+            <h2>视频详情</h2>
+            <p>封面帧 · 路径 · 大小/时长/分辨率 · 播放进度。【规划中】编码/帧率/码率。</p>
+          </div>
+          <div class="badge-row"><span class="badge done">已实现</span><span class="badge plan">元数据增强</span></div>
+        </div>
+        <div class="phone-row">
+          <div class="phone-wrap">
+            <div class="phone">
+              <div class="status-bar"><span>9:41</span><span class="right">5G · 100%</span></div>
+              <div class="phone-body">
+                <div class="topbar">
+                  <button class="icon-btn" onclick="go('folder')">←</button>
+                  <h3>详情</h3>
+                  <button class="icon-btn" onclick="go('player')">▶</button>
+                </div>
+                <div class="scroll">
+                  <div class="detail-cover c2"><div class="grad"></div></div>
+                  <div class="detail-title">绝命毒师 S03E02.mp4</div>
+                  <div class="kv">
+                    <div class="kv-row"><span class="k">路径</span><span class="v">/Movies/LocalPlay/…</span></div>
+                    <div class="kv-row"><span class="k">大小</span><span class="v">1.24 GB</span></div>
+                    <div class="kv-row"><span class="k">时长</span><span class="v">01:28:40</span></div>
+                    <div class="kv-row"><span class="k">分辨率</span><span class="v">1920 × 1080</span></div>
+                    <div class="kv-row"><span class="k">格式 / MIME</span><span class="v">MP4 · video/mp4</span></div>
+                    <div class="kv-row"><span class="k">修改时间</span><span class="v">2026-07-20 21:14</span></div>
+                    <div class="kv-row"><span class="k">播放进度</span><span class="v" style="color:var(--lp-primary)">00:33:12 · 38%</span></div>
+                    <div class="kv-row"><span class="k">编码 / 帧率</span><span class="v" style="color:var(--lp-text-3)">规划中</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="phone-caption"><strong>DetailSheet</strong></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ════════ DELETE ════════ -->
+      <section class="screen-panel" id="delete">
+        <div class="main-head">
+          <div>
+            <h2>删除确认</h2>
+            <p>二次确认展示文件名与大小；删除后清除进度记录。</p>
+          </div>
+          <div class="badge-row"><span class="badge done">已实现</span></div>
+        </div>
+        <div class="phone-row">
+          <div class="phone-wrap">
+            <div class="phone">
+              <div class="status-bar"><span>9:41</span><span class="right">5G · 100%</span></div>
+              <div class="phone-body" style="opacity:.4"></div>
+              <div class="overlay center">
+                <div class="dialog">
+                  <h4>删除视频？</h4>
+                  <p>Kotlin 协程实战 01.mkv<br/><span style="color:var(--lp-text-3)">486 MB · 此操作不可恢复</span></p>
+                  <div class="dialog-actions">
+                    <button class="cancel" onclick="go('folder')">取消</button>
+                    <button class="danger" onclick="go('folder')">删除</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="phone-caption"><strong>DeleteDialog</strong>单文件 / 批量同结构</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ════════ PLAYER ════════ -->
+      <section class="screen-panel" id="player">
+        <div class="main-head">
+          <div>
+            <h2>横屏播放器</h2>
+            <p>左中锁屏 · 右中截图 · 底栏控件紧凑 · 双击屏幕中央暂停/继续 · 双击左右半屏快退/快进。</p>
+          </div>
+          <div class="badge-row"><span class="badge done">已实现</span></div>
+        </div>
+        <div class="phone-row">
+          <div class="phone-wrap">
+            <div class="phone landscape">
+              <div class="phone-body" style="flex:1">
+                <div class="player-stage">
+                  <div class="player-ui">
+                    <div class="player-top">
+                      <button class="p-icon" onclick="go('folder')">←</button>
+                      <div class="player-title">绝命毒师 S03E02</div>
+                      <div class="player-icons">
+                        <button class="p-icon" title="旋转">⟳</button>
+                        <button class="p-icon" title="截取" onclick="go('clip')">✂</button>
+                        <button class="p-icon" title="倍速" onclick="go('speed')" style="font-size:11px;font-family:var(--mono)">3.0x</button>
+                      </div>
+                    </div>
+                    <button class="p-icon side-mid left" title="锁屏" id="lockBtn" onclick="toggleLock(this)">🔒</button>
+                    <button class="p-icon side-mid right" title="截图" onclick="flashShotHint()">📷</button>
+                    <div class="tap-center" title="双击暂停/播放" ondblclick="togglePlayPause()"></div>
+                    <div class="gesture-hint" id="playHint">⏸ 已暂停</div>
+                    <div class="player-controls">
+                      <div class="player-seek">
+                        <span>00:33:12</span>
+                        <div class="bar"><i></i></div>
+                        <span>01:28:40</span>
+                      </div>
+                      <div class="player-bot">
+                        <button class="p-icon" title="上一集">⏮</button>
+                        <button class="p-icon play" id="playBtn" title="播放/暂停" onclick="togglePlayPause()">⏸</button>
+                        <button class="p-icon" title="下一集">⏭</button>
+                        <div style="flex:1"></div>
+                        <button class="p-icon" style="font-size:11px;font-family:var(--mono)" onclick="go('speed')">倍速</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="phone-caption"><strong>PlayerScreen</strong>左中锁 · 右中截图 · 中区双击暂停</div>
+          </div>
+        </div>
+        <div class="hint-bar" style="margin-top:20px">手势：左 1/3 上下=亮度 · 右 1/3 上下=音量 · 中部左右=Seek · 双击左右半屏=快退/快进 · <strong>双击中央=暂停/播放</strong></div>
+      </section>
+
+      <!-- ════════ SPEED ════════ -->
+      <section class="screen-panel" id="speed">
+        <div class="main-head">
+          <div>
+            <h2>倍速面板</h2>
+            <p>0.25x – 5.0x；默认设置 3.0x。长按临时 2x【规划中】。</p>
+          </div>
+          <div class="badge-row"><span class="badge done">已实现</span><span class="badge plan">长按 2x</span></div>
+        </div>
+        <div class="phone-row">
+          <div class="phone-wrap">
+            <div class="phone landscape">
+              <div class="phone-body">
+                <div class="player-stage" style="opacity:.5"></div>
+                <div class="overlay">
+                  <div class="sheet">
+                    <div class="sheet-head">
+                      <h4>播放速度</h4>
+                      <button class="icon-btn" onclick="go('player')" style="width:28px;height:28px">✕</button>
+                    </div>
+                    <div class="speed-grid">
+                      <button>0.25x</button><button>0.5x</button><button>0.75x</button>
+                      <button>1.0x</button><button>1.25x</button><button>1.5x</button>
+                      <button>2.0x</button><button class="on">3.0x</button><button>4.0x</button>
+                      <button>5.0x</button>
+                    </div>
+                    <p style="margin-top:12px;font-size:11px;color:var(--lp-text-3)">提示：长按画面可临时 2x（即将支持）</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="phone-caption"><strong>SpeedSheet</strong></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ════════ CLIP ════════ -->
+      <section class="screen-panel" id="clip">
+        <div class="main-head">
+          <div>
+            <h2>片段截取</h2>
+            <p>设 A/B 点 → 无损 remux 导出至 Movies/LocalPlay/Clips/。</p>
+          </div>
+          <div class="badge-row"><span class="badge done">已实现</span></div>
+        </div>
+        <div class="phone-row">
+          <div class="phone-wrap">
+            <div class="phone landscape">
+              <div class="phone-body">
+                <div class="player-stage" style="opacity:.45"></div>
+                <div class="overlay">
+                  <div class="sheet">
+                    <div class="sheet-head">
+                      <h4>截取片段</h4>
+                      <button class="icon-btn" onclick="go('player')" style="width:28px;height:28px">✕</button>
+                    </div>
+                    <div class="clip-times">
+                      <span>A  00:33:12</span>
+                      <span style="color:var(--lp-primary)">时长 00:00:18</span>
+                      <span>B  00:33:30</span>
+                    </div>
+                    <div class="player-seek" style="margin:0 0 4px">
+                      <div class="bar" style="height:6px"><i style="width:42%;left:36%;right:auto"></i></div>
+                    </div>
+                    <div class="clip-row">
+                      <button class="set">设为 A 点</button>
+                      <button>设为 B 点</button>
+                    </div>
+                    <button class="btn-primary" style="margin-top:4px">导出 0%</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="phone-caption"><strong>ClipPanel</strong>最短 0.5s · 关键帧对齐</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ════════ SNIFF TV ════════ -->
+      <section class="screen-panel" id="sniff-tv">
+        <div class="main-head">
+          <div>
+            <h2>嗅探 · 剧集播放页</h2>
+            <p>粘贴 URL → 渲染页面 → 点击视频播放 → 嗅探直链。参考竞品剧集交互。</p>
+          </div>
+          <div class="badge-row"><span class="badge done">核心功能</span></div>
+        </div>
+        <div class="phone-row">
+          <div class="phone-wrap">
+            <div class="phone">
+              <div class="status-bar"><span>9:41</span><span class="right">5G · 100%</span></div>
+              <div class="phone-body">
+                <div class="topbar" style="padding-bottom:6px">
+                  <button class="icon-btn" onclick="go('home')">←</button>
+                  <h3 style="font-size:14px">网页嗅探</h3>
+                  <button class="icon-btn" onclick="go('tasks')">☰</button>
+                </div>
+                <div class="url-bar">
+                  <span class="lock">✓</span>
+                  <input value="https://example.com/vod/detail/123" readonly />
+                  <span>↻</span>
+                </div>
+                <div class="web-frame">
+                  <div class="web-player">
+                    <div class="web-ctrl">
+                      <div class="web-ctrl-top">
+                        <span>‹</span>
+                        <div style="flex:1"></div>
+                        <span>⋯</span>
+                      </div>
+                      <div class="web-ctrl-bot">
+                        <span>▶  00:04 / 47:49</span>
+                        <div class="seek" style="max-width:40%"><i></i></div>
+                        <div class="dl-btn-web" onclick="go('sniff-ep')"><span style="font-size:16px">↓</span>下载</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="action-strip">
+                    <button>⏮ 上集</button>
+                    <button>+ 加追</button>
+                    <button onclick="go('sniff-ep')">↓ 下载</button>
+                    <button>⏭ 下集</button>
+                  </div>
+                  <div class="web-info">
+                    <h4>绝命毒师第三季</h4>
+                    <div class="src-tabs">
+                      <span>来源1</span><span class="on">来源2</span><span>来源3</span><span>来源4</span>
+                      <span style="margin-left:auto;font-size:12px">共13集 ›</span>
+                    </div>
+                    <div class="ep-grid">
+                      <button class="ep">1</button>
+                      <button class="ep on"><span class="eq"></span>2</button>
+                      <button class="ep">3</button>
+                      <button class="ep">4</button>
+                      <button class="ep">5</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="phone-caption"><strong>SniffScreen · 剧集</strong>点击「下载」打开选集面板</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ════════ SNIFF EP ════════ -->
+      <section class="screen-panel" id="sniff-ep">
+        <div class="main-head">
+          <div>
+            <h2>选集下载面板</h2>
+            <p>多集网格选择 · 清晰度 · 下载全部 / 我的视频。对标参考截图交互。</p>
+          </div>
+          <div class="badge-row"><span class="badge done">核心功能</span></div>
+        </div>
+        <div class="phone-row">
+          <div class="phone-wrap">
+            <div class="phone">
+              <div class="status-bar"><span>9:41</span><span class="right">5G · 100%</span></div>
+              <div class="phone-body">
+                <div class="web-frame" style="opacity:.5">
+                  <div class="web-player" style="height:160px"></div>
+                </div>
+                <div class="overlay" style="align-items:flex-end">
+                  <div class="sheet">
+                    <div class="sheet-head">
+                      <h4>请选择视频</h4>
+                      <span style="font-size:11px;color:var(--lp-text-3)">隐私下载 ○</span>
+                      <span class="quality">超清 ▾</span>
+                      <button class="icon-btn" style="width:28px;height:28px" onclick="go('sniff-tv')">✕</button>
+                    </div>
+                    <div class="src-tabs" style="margin-bottom:12px">
+                      <span>来源1</span><span class="on">来源2</span><span>来源3</span><span>来源4</span><span>来源5</span>
+                    </div>
+                    <div class="ep-grid">
+                      <button class="ep">1</button>
+                      <button class="ep picked"><span class="eq"></span>2</button>
+                      <button class="ep">3</button>
+                      <button class="ep">4</button>
+                      <button class="ep">5</button>
+                      <button class="ep">6</button>
+                      <button class="ep">7</button>
+                      <button class="ep">8</button>
+                      <button class="ep">9</button>
+                      <button class="ep">10</button>
+                      <button class="ep">11</button>
+                      <button class="ep">12</button>
+                      <button class="ep">13</button>
+                    </div>
+                    <div class="sheet-foot">
+                      <button onclick="go('tasks')">↓ 下载全部</button>
+                      <div class="divider"></div>
+                      <button onclick="go('home')">▶ 我的视频</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="phone-caption"><strong>EpisodePickerSheet</strong>支持整剧批量入队</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ════════ SNIFF MOVIE ════════ -->
+      <section class="screen-panel" id="sniff-movie">
+        <div class="main-head">
+          <div>
+            <h2>电影 · 下载确认</h2>
+            <p>单片确认弹层：标题 · 清晰度 · 下载 / 隐私下载。</p>
+          </div>
+          <div class="badge-row"><span class="badge done">核心功能</span></div>
+        </div>
+        <div class="phone-row">
+          <div class="phone-wrap">
+            <div class="phone">
+              <div class="status-bar"><span>9:41</span><span class="right">5G · 100%</span></div>
+              <div class="phone-body">
+                <div class="topbar" style="padding-bottom:6px">
+                  <button class="icon-btn" onclick="go('home')">←</button>
+                  <h3 style="font-size:14px">网页嗅探</h3>
+                </div>
+                <div class="url-bar">
+                  <span class="lock">✓</span>
+                  <input value="https://example.com/movie/hd/456" readonly />
+                </div>
+                <div class="web-frame">
+                  <div class="web-player movie" style="height:180px">
+                    <div class="web-ctrl">
+                      <div class="web-ctrl-top"><span>‹</span><div style="flex:1"></div><span>⋯</span></div>
+                      <div style="text-align:center;font-size:11px;opacity:.7;letter-spacing:.04em">WHAT FOLLOWS IS INSPIRED BY ACTUAL EVENTS</div>
+                      <div class="web-ctrl-bot">
+                        <span>⏸  00:00:01 / 01:38:43</span>
+                        <div class="dl-btn-web"><span style="font-size:16px">↓</span>下载</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="action-strip">
+                    <button style="opacity:.4">⏮ 上集</button>
+                    <button>⛶ 全屏</button>
+                    <button>↓ 下载</button>
+                    <button style="opacity:.4">⏭ 下集</button>
+                  </div>
+                  <div class="web-info">
+                    <h4>醉人的疯狂</h4>
+                    <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--lp-text-3);margin-bottom:10px">
+                      <span>选集</span><span>共 2 集</span>
+                    </div>
+                    <div style="display:flex;gap:8px">
+                      <button class="ep on" style="width:64px;aspect-ratio:auto;height:44px"><span class="eq"></span>HD</button>
+                      <button class="ep" style="width:64px;aspect-ratio:auto;height:44px">HD</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="overlay center">
+                  <div class="dialog" style="text-align:left;max-width:320px;background:#fff;color:#111">
+                    <div style="display:flex;align-items:center;margin-bottom:16px">
+                      <h4 style="flex:1;color:#111">下载视频</h4>
+                      <span style="font-size:12px;color:#888;margin-right:10px">投诉</span>
+                      <button onclick="go('sniff-tv')" style="border:0;background:0;font-size:18px;cursor:pointer;color:#666">✕</button>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px">
+                      <div style="width:40px;height:40px;border-radius:8px;background:#e5e7eb;display:grid;place-items:center">▶</div>
+                      <div style="flex:1;font-size:13px;color:#333">醉人的疯狂 HD高清在线电影</div>
+                      <span style="color:#2563EB;font-size:13px;font-weight:600">超清</span>
+                    </div>
+                    <div style="display:flex;gap:10px">
+                      <button onclick="go('tasks')" style="flex:1;height:44px;border:0;border-radius:12px;background:#2563EB;color:#fff;font-weight:700;font-size:14px;cursor:pointer">下载</button>
+                      <button style="flex:1;height:44px;border:0;border-radius:12px;background:#1f2937;color:#fff;font-weight:700;font-size:14px;cursor:pointer">隐私下载</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="phone-caption"><strong>MovieDownloadDialog</strong>对标参考截图弹层</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ════════ TASKS ════════ -->
+      <section class="screen-panel" id="tasks">
+        <div class="main-head">
+          <div>
+            <h2>下载队列</h2>
+            <p>前台服务 + Room 队列 · Range 断点续传 · 暂停 / 继续 / 取消 · 清理已完成。</p>
+          </div>
+          <div class="badge-row"><span class="badge done">已实现</span></div>
+        </div>
+        <div class="phone-row">
+          <div class="phone-wrap">
+            <div class="phone">
+              <div class="status-bar"><span>9:41</span><span class="right">5G · 100%</span></div>
+              <div class="phone-body">
+                <div class="topbar">
+                  <button class="icon-btn" onclick="go('sniff-tv')">←</button>
+                  <h3>下载任务</h3>
+                  <button class="icon-btn" title="清理">⌫</button>
+                </div>
+                <div class="chip-row">
+                  <button class="chip on">进行中</button>
+                  <button class="chip">已完成</button>
+                </div>
+                <div class="scroll">
+                  <div class="task-card">
+                    <div class="t-title">绝命毒师第三季 · 第02集</div>
+                    <div class="t-meta">m3u8 · 超清 · 326 MB / 842 MB</div>
+                    <div class="task-prog"><i style="width:39%"></i></div>
+                    <div class="task-actions">
+                      <button>暂停</button>
+                      <button>取消</button>
+                    </div>
+                  </div>
+                  <div class="task-card">
+                    <div class="t-title">绝命毒师第三季 · 第03集</div>
+                    <div class="t-meta">排队中 · 超清</div>
+                    <div class="task-prog"><i style="width:0%"></i></div>
+                    <div class="task-actions">
+                      <button>取消</button>
+                    </div>
+                  </div>
+                  <div class="task-card">
+                    <div class="t-title">醉人的疯狂 HD</div>
+                    <div class="t-meta">已暂停 · mp4 · 512 MB / 2.1 GB</div>
+                    <div class="task-prog"><i style="width:24%;background:var(--lp-text-3)"></i></div>
+                    <div class="task-actions">
+                      <button style="color:var(--lp-primary)">继续</button>
+                      <button>取消</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="phone-caption"><strong>DownloadTasksScreen</strong>默认 Movies/LocalPlay/</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ════════ SETTINGS ════════ -->
+      <section class="screen-panel" id="settings">
+        <div class="main-head">
+          <div>
+            <h2>设置</h2>
+            <p>下载路径 · 默认倍速 · 快进秒数 · 过滤阈值 · 续播方式 · 硬解等。</p>
+          </div>
+          <div class="badge-row"><span class="badge done">已实现</span><span class="badge plan">主题切换</span></div>
+        </div>
+        <div class="phone-row">
+          <div class="phone-wrap">
+            <div class="phone">
+              <div class="status-bar"><span>9:41</span><span class="right">5G · 100%</span></div>
+              <div class="phone-body">
+                <div class="topbar">
+                  <button class="icon-btn" onclick="go('home')">←</button>
+                  <h3>设置</h3>
+                </div>
+                <div class="scroll">
+                  <div class="setting-group">
+                    <h4>下载</h4>
+                    <div class="setting-list">
+                      <div class="setting-row">
+                        <span class="label">保存路径</span>
+                        <span class="value">Movies/LocalPlay ›</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="setting-group">
+                    <h4>播放</h4>
+                    <div class="setting-list">
+                      <div class="setting-row">
+                        <span class="label">默认倍速</span>
+                        <span class="value">3.0x ›</span>
+                      </div>
+                      <div class="setting-row">
+                        <span class="label">快进 / 快退</span>
+                        <span class="value">10 秒 ›</span>
+                      </div>
+                      <div class="setting-row">
+                        <span class="label">续播方式</span>
+                        <span class="value">弹窗询问 ›</span>
+                      </div>
+                      <div class="setting-row">
+                        <span class="label">硬件解码</span>
+                        <div class="toggle on"></div>
+                      </div>
+                      <div class="setting-row">
+                        <span class="label">自动旋转</span>
+                        <div class="toggle on"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="setting-group">
+                    <h4>扫描过滤</h4>
+                    <div class="setting-list">
+                      <div class="setting-row">
+                        <span class="label">最小文件</span>
+                        <span class="value">10 MB ›</span>
+                      </div>
+                      <div class="setting-row">
+                        <span class="label">最短时长</span>
+                        <span class="value">5 秒 ›</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="setting-group">
+                    <h4>数据</h4>
+                    <div class="setting-list">
+                      <div class="setting-row">
+                        <span class="label" style="color:var(--lp-danger)">清除播放记录</span>
+                        <span class="value">›</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="phone-caption"><strong>SettingsScreen</strong></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    let playerPaused = false;
+    let playerLocked = false;
+
+    function go(id) {
+      document.querySelectorAll(".screen-panel").forEach((el) => el.classList.remove("active"));
+      document.querySelectorAll(".nav-item").forEach((el) => el.classList.remove("active"));
+      const panel = document.getElementById(id);
+      if (panel) panel.classList.add("active");
+      const nav = document.querySelector('.nav-item[data-screen="' + id + '"]');
+      if (nav) nav.classList.add("active");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (id === "home") {
+        // 每次进入首页自动刷新，同步新增/删除
+        setTimeout(() => simulateHomeRefresh(true), 180);
+      }
+    }
+
+    function simulateHomeRefresh(auto) {
+      const btn = document.getElementById("homeRefreshBtn");
+      const toast = document.getElementById("homeRefreshToast");
+      if (!btn || !toast) return;
+      btn.classList.add("spinning");
+      toast.classList.remove("show");
+      setTimeout(() => {
+        btn.classList.remove("spinning");
+        toast.textContent = auto
+          ? "↻ 进入已自动扫描 · 新增 1 · 移除 0"
+          : "↻ 手动刷新完成 · 已同步文件状态";
+        toast.classList.add("show");
+        setTimeout(() => toast.classList.remove("show"), 2200);
+      }, auto ? 520 : 700);
+    }
+
+    function toggleFolderSortSheet() {
+      const chips = document.getElementById("folderSortChips");
+      if (!chips) return;
+      chips.style.display = chips.style.display === "none" ? "flex" : (getComputedStyle(chips).display === "none" ? "flex" : "flex");
+      chips.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    /** 剧集自然序：季 → 集（E10 在 E2 后；S2 在 S1 后）；无季集信息则按文件名自然比较 */
+    function episodeSortKey(title) {
+      const s = String(title || "");
+      const m = s.match(/[Ss](\d+)\s*[Ee](\d+)/) ||
+        s.match(/第\s*(\d+)\s*季.*?第?\s*(\d+)\s*集/) ||
+        s.match(/(\d+)\s*[-_xX]\s*(\d+)/);
+      if (m) {
+        return [0, parseInt(m[1], 10), parseInt(m[2], 10), s];
+      }
+      const epOnly = s.match(/[Ee](\d+)|第\s*(\d+)\s*集|EP?\s*(\d+)/i);
+      if (epOnly) {
+        const n = parseInt(epOnly[1] || epOnly[2] || epOnly[3], 10);
+        return [1, 0, n, s];
+      }
+      return [2, 0, 0, s];
+    }
+
+    function compareEpisode(a, b) {
+      const ka = episodeSortKey(a);
+      const kb = episodeSortKey(b);
+      for (let i = 0; i < 3; i++) {
+        if (ka[i] !== kb[i]) return ka[i] - kb[i];
+      }
+      return String(ka[3]).localeCompare(String(kb[3]), "zh", { numeric: true, sensitivity: "base" });
+    }
+
+    function applyFolderSort(mode) {
+      const list = document.getElementById("folderVideoList");
+      if (!list) return;
+      const rows = Array.from(list.querySelectorAll(".video-row"));
+      rows.sort((ra, rb) => {
+        const ta = ra.dataset.title || "";
+        const tb = rb.dataset.title || "";
+        if (mode === "episode") return compareEpisode(ta, tb);
+        if (mode === "name") return ta.localeCompare(tb, "zh", { numeric: true });
+        return 0;
+      });
+      rows.forEach((r) => list.appendChild(r));
+    }
+
+    document.querySelectorAll(".nav-item").forEach((btn) => {
+      btn.addEventListener("click", () => go(btn.dataset.screen));
+    });
+
+    document.getElementById("folderSortChips")?.addEventListener("click", (e) => {
+      const chip = e.target.closest(".chip");
+      if (!chip) return;
+      document.querySelectorAll("#folderSortChips .chip").forEach((c) => c.classList.remove("on"));
+      chip.classList.add("on");
+      applyFolderSort(chip.dataset.sort || "episode");
+    });
+
+    function togglePlayPause() {
+      if (playerLocked) return;
+      playerPaused = !playerPaused;
+      const btn = document.getElementById("playBtn");
+      const hint = document.getElementById("playHint");
+      if (btn) btn.textContent = playerPaused ? "▶" : "⏸";
+      if (hint) {
+        hint.textContent = playerPaused ? "⏸ 已暂停" : "▶ 继续播放";
+        hint.classList.add("show");
+        clearTimeout(hint._t);
+        hint._t = setTimeout(() => hint.classList.remove("show"), 900);
+      }
+    }
+
+    function toggleLock(el) {
+      playerLocked = !playerLocked;
+      if (el) el.textContent = playerLocked ? "🔓" : "🔒";
+      const hint = document.getElementById("playHint");
+      if (hint) {
+        hint.textContent = playerLocked ? "已锁屏" : "已解锁";
+        hint.classList.add("show");
+        clearTimeout(hint._t);
+        hint._t = setTimeout(() => hint.classList.remove("show"), 900);
+      }
+    }
+
+    function flashShotHint() {
+      if (playerLocked) return;
+      const hint = document.getElementById("playHint");
+      if (!hint) return;
+      hint.textContent = "📷 截图已保存";
+      hint.classList.add("show");
+      clearTimeout(hint._t);
+      hint._t = setTimeout(() => hint.classList.remove("show"), 900);
+    }
+  </script>
+</body>
+</html>
