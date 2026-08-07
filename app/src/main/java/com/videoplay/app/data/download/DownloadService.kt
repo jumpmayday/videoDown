@@ -22,7 +22,9 @@ import com.videoplay.app.VideoPlayApp
 import com.videoplay.app.data.db.DownloadStatus
 import com.videoplay.app.data.db.DownloadTaskEntity
 import com.videoplay.app.data.prefs.AppSettings
+import com.videoplay.app.data.sniff.HlsPlaylist
 import com.videoplay.app.data.sniff.MediaSniffer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,7 +44,6 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-import java.io.RandomAccessFile
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -67,6 +68,7 @@ class DownloadService : Service() {
         super.onCreate()
         ensureChannel()
         startForeground(NOTIFY_ID, buildNotification("下载服务运行中", 0))
+        migrateLegacyParts()
         startWatchdog()
         pump()
     }
@@ -111,6 +113,33 @@ class DownloadService : Service() {
     private fun dao() = VideoPlayApp.instance.database.downloadTaskDao()
 
     private fun settingsRepo() = VideoPlayApp.instance.settingsRepository
+
+    /**
+     * 断点数据放在 filesDir 而非 cacheDir：系统在存储紧张时会清空 cacheDir，
+     * 会导致重进 App 后进度丢失、只能重头下载。
+     */
+    private fun partsDir(): File = File(filesDir, PARTS_DIR).apply { if (!exists()) mkdirs() }
+
+    private fun partFileOf(taskId: String) = File(partsDir(), "$taskId.part")
+
+    private fun segDirOf(taskId: String) = File(partsDir(), "${taskId}_segs")
+
+    private fun chunkFileOf(taskId: String, index: Int) = File(partsDir(), "$taskId.c$index")
+
+    private fun chunkMetaOf(taskId: String) = File(partsDir(), "$taskId.meta")
+
+    /** 旧版本把断点数据写在 cacheDir，升级后迁移一次，避免历史任务重头下载。 */
+    private fun migrateLegacyParts() {
+        runCatching {
+            val target = partsDir()
+            cacheDir.listFiles()
+                ?.filter { it.name.endsWith(".part") || it.name.endsWith("_segs") }
+                ?.forEach { legacy ->
+                    val dest = File(target, legacy.name)
+                    if (!dest.exists()) legacy.renameTo(dest) else legacy.deleteRecursively()
+                }
+        }.onFailure { DownloadHttp.logWarn("migrate legacy parts failed", it) }
+    }
 
     private fun pump() {
         if (pumpJob?.isActive == true) return
@@ -280,7 +309,7 @@ class DownloadService : Service() {
         dao().upsert(
             activeTask.copy(status = DownloadStatus.RUNNING.name, updatedAt = System.currentTimeMillis())
         )
-        val partFile = File(cacheDir, "${activeTask.id}.part")
+        val partFile = partFileOf(activeTask.id)
         try {
             val probe = DownloadHttp.probeReachable(activeTask.url, activeTask.referer)
             DownloadHttp.logDebug(
@@ -302,7 +331,6 @@ class DownloadService : Service() {
             val isHls = activeTask.url.contains(".m3u8", ignoreCase = true) ||
                 activeTask.mimeHint.contains("m3u8", ignoreCase = true)
             if (isHls) {
-                if (partFile.exists()) partFile.delete()
                 // HLS 限流：多分片 + 多文件并发易触发 CDN 断连/超时
                 val hlsThreads = threads.coerceIn(1, HLS_MAX_SEGMENT_THREADS)
                 val hlsResult = downloadHls(activeTask, partFile, hlsThreads)
@@ -325,6 +353,8 @@ class DownloadService : Service() {
                 downloaded,
                 downloaded.coerceAtLeast(activeTask.totalBytes)
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             DownloadHttp.logWarn("task failed id=${activeTask.id} url=${activeTask.url}", e)
             if (!isActiveStatus(activeTask.id)) return
@@ -353,24 +383,29 @@ class DownloadService : Service() {
         val published = publishFile(partFile, task.title, task.mimeHint, durationMs)
         partFile.delete()
         cleanupParts(task.id)
+        val finalBytes = downloaded.coerceAtLeast(0L)
+        val finalTotal = total.coerceAtLeast(finalBytes)
         dao().upsert(
             task.copy(
                 status = DownloadStatus.COMPLETED.name,
-                downloadedBytes = downloaded,
-                totalBytes = total.coerceAtLeast(downloaded),
+                downloadedBytes = finalBytes,
+                totalBytes = finalTotal,
+                contentBytes = finalBytes,
+                totalContentBytes = finalTotal,
                 localPath = published,
                 errorMessage = null,
+                durationMs = durationMs.coerceAtLeast(task.durationMs),
                 updatedAt = System.currentTimeMillis()
             )
         )
         notifyProgress("${task.title} 完成", 100)
         if (durationMs > 0L) {
-            // MediaStore 异步扫描常把拼接 TS 的时长扫成十几秒，延迟再写回 EXTINF 总时长
+            // MediaStore 异步扫描常把拼接 TS 的时长扫成十几秒；多次写回，并同步到任务表
             scope.launch {
-                delay(DURATION_REWRITE_DELAY_MS)
-                rewriteMediaDuration(published, durationMs)
-                delay(DURATION_REWRITE_DELAY_MS)
-                rewriteMediaDuration(published, durationMs)
+                listOf(1_000L, 3_000L, 8_000L, 20_000L).forEach { wait ->
+                    delay(wait)
+                    rewriteMediaDuration(published, durationMs)
+                }
             }
         }
     }
@@ -470,15 +505,18 @@ class DownloadService : Service() {
                         val now = System.currentTimeMillis()
                         if (now - lastEmit > 400) {
                             lastEmit = now
+                            val totalSize = total.coerceAtLeast(downloaded)
                             dao().upsert(
                                 task.copy(
                                     status = DownloadStatus.RUNNING.name,
                                     downloadedBytes = downloaded,
-                                    totalBytes = total.coerceAtLeast(downloaded),
+                                    totalBytes = totalSize,
+                                    contentBytes = downloaded,
+                                    totalContentBytes = totalSize,
                                     updatedAt = now
                                 )
                             )
-                            val pct = if (total > 0) ((downloaded * 100) / total).toInt() else 0
+                            val pct = if (totalSize > 0) ((downloaded * 100) / totalSize).toInt() else 0
                             notifyProgress("${task.title} · $pct%", pct)
                         }
                     }
@@ -494,20 +532,41 @@ class DownloadService : Service() {
         totalSize: Long,
         threads: Int
     ): Long = withContext(Dispatchers.IO) {
-        if (partFile.exists()) partFile.delete()
-        RandomAccessFile(partFile, "rw").use { it.setLength(totalSize) }
+        val meta = chunkMetaOf(task.id)
+        val expectedMeta = "$totalSize|$threads"
+        val resumeOk = meta.exists() && meta.readText().trim() == expectedMeta
+        if (!resumeOk) {
+            cleanupChunkFiles(task.id)
+            meta.writeText(expectedMeta)
+        }
 
         val chunk = totalSize / threads
         val downloaded = AtomicLong(0L)
         val lastEmit = AtomicLong(0L)
+
+        // 统计已完成字节，便于续传时进度条连续
+        for (i in 0 until threads) {
+            val start = i * chunk
+            val end = if (i == threads - 1) totalSize - 1 else (i + 1) * chunk - 1
+            val expected = end - start + 1
+            val existing = chunkFileOf(task.id, i).length().coerceAtMost(expected)
+            downloaded.addAndGet(existing)
+        }
 
         coroutineScope {
             (0 until threads).map { i ->
                 async {
                     val start = i * chunk
                     val end = if (i == threads - 1) totalSize - 1 else (i + 1) * chunk - 1
-                    downloadRangeToFile(task, partFile, start, end) { written ->
+                    val expected = end - start + 1
+                    val chunkFile = chunkFileOf(task.id, i)
+                    var have = chunkFile.length().coerceAtMost(expected)
+                    if (have >= expected) return@async
+                    if (!isActiveStatus(task.id)) return@async
+
+                    downloadRangeToChunk(task, chunkFile, start + have, end) { written ->
                         val cur = downloaded.addAndGet(written)
+                        have += written
                         val now = System.currentTimeMillis()
                         val prev = lastEmit.get()
                         if (now - prev > 500 && lastEmit.compareAndSet(prev, now)) {
@@ -518,6 +577,8 @@ class DownloadService : Service() {
                                         status = DownloadStatus.RUNNING.name,
                                         downloadedBytes = cur,
                                         totalBytes = totalSize,
+                                        contentBytes = cur,
+                                        totalContentBytes = totalSize,
                                         updatedAt = now
                                     )
                                 )
@@ -530,16 +591,33 @@ class DownloadService : Service() {
             }.awaitAll()
         }
         if (!isActiveStatus(task.id)) return@withContext -1L
+
+        // 校验各块齐全后再合并，避免暂停中途产生残缺 part
+        for (i in 0 until threads) {
+            val start = i * chunk
+            val end = if (i == threads - 1) totalSize - 1 else (i + 1) * chunk - 1
+            val expected = end - start + 1
+            val len = chunkFileOf(task.id, i).length()
+            if (len < expected) error("分块不完整 chunk=$i have=$len need=$expected")
+        }
+
+        FileOutputStream(partFile, false).use { out ->
+            for (i in 0 until threads) {
+                chunkFileOf(task.id, i).inputStream().use { it.copyTo(out) }
+            }
+        }
+        cleanupChunkFiles(task.id)
         downloaded.get().coerceAtLeast(totalSize)
     }
 
-    private fun downloadRangeToFile(
+    private suspend fun downloadRangeToChunk(
         task: DownloadTaskEntity,
-        partFile: File,
+        chunkFile: File,
         start: Long,
         end: Long,
         onBytes: (Long) -> Unit
     ) {
+        if (start > end) return
         val req = DownloadHttp.buildRequest(
             url = task.url,
             referer = task.referer,
@@ -549,19 +627,31 @@ class DownloadService : Service() {
             if (!resp.isSuccessful && resp.code != 206) {
                 error("HTTP ${resp.code} range=$start-$end")
             }
+            // 服务端不支持 Range 时返回 200 全量，续传场景下无法安全追加
+            if (resp.code == 200 && chunkFile.exists() && chunkFile.length() > 0L) {
+                error("服务器不支持断点续传（HTTP 200）")
+            }
             val body = resp.body ?: error("空响应 range")
-            RandomAccessFile(partFile, "rw").use { raf ->
-                raf.seek(start)
+            val append = chunkFile.exists() && chunkFile.length() > 0L && resp.code == 206
+            FileOutputStream(chunkFile, append).use { output ->
                 body.byteStream().use { input ->
                     val buf = ByteArray(DEFAULT_BUFFER)
                     var read: Int
                     while (input.read(buf).also { read = it } != -1) {
-                        raf.write(buf, 0, read)
+                        if (!isActiveStatus(task.id)) return
+                        output.write(buf, 0, read)
                         onBytes(read.toLong())
                     }
                 }
             }
         }
+    }
+
+    private fun cleanupChunkFiles(taskId: String) {
+        val dir = partsDir()
+        dir.listFiles()
+            ?.filter { it.name == "$taskId.meta" || it.name.matches(Regex("""${Regex.escape(taskId)}\.c\d+""")) }
+            ?.forEach { runCatching { it.delete() } }
     }
 
     private fun publishFile(
@@ -616,17 +706,6 @@ class DownloadService : Service() {
         partFile: File,
         threads: Int
     ): HlsDownloadResult? {
-        fun resolveUrl(baseUrl: String, raw: String): String {
-            val trimmed = raw.trim()
-            if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) return trimmed
-            if (trimmed.startsWith("//")) return "https:$trimmed"
-            return try {
-                java.net.URI(baseUrl).resolve(trimmed).toString()
-            } catch (_: Exception) {
-                trimmed
-            }
-        }
-
         fun fetchText(url: String): String {
             val req = DownloadHttp.buildRequest(url, task.referer)
             return client.newCall(req).execute().use { resp ->
@@ -636,63 +715,16 @@ class DownloadService : Service() {
         }
 
         val masterOrMediaUrl = task.url
-        val masterText = fetchText(masterOrMediaUrl).replace("\r", "")
-        val mediaUrl = if (masterText.contains("#EXT-X-STREAM-INF")) {
-            val lines = masterText.split('\n')
-            var bestUrl: String? = null
-            var bestBw = -1L
-            var i = 0
-            while (i < lines.size) {
-                val line = lines[i].trim()
-                if (line.startsWith("#EXT-X-STREAM-INF")) {
-                    val bw = Regex("""BANDWIDTH=(\d+)""")
-                        .find(line)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: -1L
-                    var j = i + 1
-                    while (j < lines.size && lines[j].trim().isEmpty()) j++
-                    if (j < lines.size) {
-                        val candidate = lines[j].trim()
-                        if (bw > bestBw && candidate.isNotBlank() && !candidate.startsWith("#")) {
-                            bestBw = bw
-                            bestUrl = resolveUrl(masterOrMediaUrl, candidate)
-                        }
-                    }
-                    i = j
-                } else {
-                    i++
-                }
-            }
-            bestUrl ?: masterOrMediaUrl
-        } else {
-            masterOrMediaUrl
-        }
-
-        val mediaText = fetchText(mediaUrl).replace("\r", "")
-        if (mediaText.contains("#EXT-X-KEY", ignoreCase = true) &&
-            mediaText.contains("AES-128", ignoreCase = true)
-        ) {
+        val masterText = fetchText(masterOrMediaUrl)
+        val mediaUrl = HlsPlaylist.pickBestMediaPlaylistUrl(masterOrMediaUrl, masterText)
+        val mediaText = if (mediaUrl == masterOrMediaUrl) masterText else fetchText(mediaUrl)
+        if (HlsPlaylist.hasAes128(mediaText)) {
             throw IllegalStateException("暂不支持 AES-128 加密 HLS")
         }
 
-        val segmentUrls = ArrayList<String>()
-        var durationMs = 0L
-        var pendingExtinfSec = 0.0
-        mediaText.split('\n').forEach { rawLine ->
-            val line = rawLine.trim()
-            when {
-                line.startsWith("#EXTINF:") -> {
-                    pendingExtinfSec = line
-                        .removePrefix("#EXTINF:")
-                        .substringBefore(',')
-                        .toDoubleOrNull()
-                        ?: 0.0
-                }
-                line.isNotEmpty() && !line.startsWith("#") -> {
-                    segmentUrls += resolveUrl(mediaUrl, line)
-                    durationMs += (pendingExtinfSec * 1000.0).toLong()
-                    pendingExtinfSec = 0.0
-                }
-            }
-        }
+        val playlist = HlsPlaylist.parseMediaPlaylist(mediaUrl, mediaText)
+        val segmentUrls = playlist.segmentUrls
+        val durationMs = playlist.durationMs
 
         if (segmentUrls.isEmpty()) {
             throw IllegalStateException("无法解析到 HLS 分片（ts）列表")
@@ -701,13 +733,58 @@ class DownloadService : Service() {
             "hls playlist id=${task.id} segments=${segmentUrls.size} durationMs=$durationMs"
         )
 
-        val segDir = File(cacheDir, "${task.id}_segs").apply {
-            if (exists()) deleteRecursively()
-            mkdirs()
-        }
+        // 保留已下载分片，暂停/重启后跳过已完成项实现续传
+        val segDir = segDirOf(task.id).apply { if (!exists()) mkdirs() }
+        // 清理上次中断留下的半截临时文件
+        segDir.listFiles()
+            ?.filter { it.name.endsWith(".tmp") }
+            ?.forEach { runCatching { it.delete() } }
         val semaphore = Semaphore(threads.coerceAtLeast(1))
-        val done = AtomicLong(0L)
+        var resumedContentBytes = 0L
+        val done = AtomicLong(
+            segmentUrls.indices.count { idx ->
+                val f = File(segDir, String.format("%05d.ts", idx))
+                val ready = f.exists() && f.length() > 0L
+                if (ready) resumedContentBytes += f.length()
+                ready
+            }.toLong()
+        )
+        val contentBytes = AtomicLong(resumedContentBytes)
         val lastWakeTouch = AtomicLong(0L)
+        val lastEmit = AtomicLong(0L)
+        val segmentCount = segmentUrls.size.toLong()
+
+        fun estimateTotalContent(finished: Long, bytes: Long): Long {
+            if (finished <= 0L || bytes <= 0L) return 0L
+            return ((bytes * segmentCount) / finished).coerceAtLeast(bytes)
+        }
+
+        suspend fun emitHlsProgress(finished: Long, bytes: Long, force: Boolean = false) {
+            val now = System.currentTimeMillis()
+            val prev = lastEmit.get()
+            val shouldEmit = force ||
+                (now - prev > 400 && lastEmit.compareAndSet(prev, now)) ||
+                finished == segmentCount
+            if (!shouldEmit) return
+            val pct = ((finished * 100) / segmentCount).toInt().coerceIn(0, 99)
+            dao().upsert(
+                task.copy(
+                    status = DownloadStatus.RUNNING.name,
+                    downloadedBytes = finished,
+                    totalBytes = segmentCount,
+                    contentBytes = bytes,
+                    totalContentBytes = estimateTotalContent(finished, bytes),
+                    durationMs = durationMs,
+                    updatedAt = now
+                )
+            )
+            notifyProgress("${task.title} · $pct%", pct)
+        }
+
+        // 续传时先刷一次进度，避免 UI 从 0 跳到已完成
+        if (done.get() > 0L) {
+            emitHlsProgress(done.get(), contentBytes.get(), force = true)
+        }
 
         coroutineScope {
             segmentUrls.mapIndexed { idx, url ->
@@ -715,21 +792,14 @@ class DownloadService : Service() {
                     semaphore.withPermit {
                         if (!isActiveStatus(task.id)) return@withPermit
                         val out = File(segDir, String.format("%05d.ts", idx))
+                        if (out.exists() && out.length() > 0L) return@withPermit
                         downloadSegmentWithRetry(task, url, out, idx + 1)
+                        if (!isActiveStatus(task.id)) return@withPermit
+                        if (!out.exists() || out.length() <= 0L) return@withPermit
                         val finished = done.incrementAndGet()
-                        val pct = ((finished * 100) / segmentUrls.size).toInt().coerceIn(0, 99)
+                        val bytes = contentBytes.addAndGet(out.length())
+                        emitHlsProgress(finished, bytes)
                         val now = System.currentTimeMillis()
-                        dao().upsert(
-                            task.copy(
-                                status = DownloadStatus.RUNNING.name,
-                                downloadedBytes = finished,
-                                totalBytes = segmentUrls.size.toLong(),
-                                updatedAt = now
-                            )
-                        )
-                        if (finished % 3L == 0L || finished == segmentUrls.size.toLong()) {
-                            notifyProgress("${task.title} · $pct%", pct)
-                        }
                         val prevWake = lastWakeTouch.get()
                         if (now - prevWake > WAKE_LOCK_RENEW_MS &&
                             lastWakeTouch.compareAndSet(prevWake, now)
@@ -742,7 +812,7 @@ class DownloadService : Service() {
         }
 
         if (!isActiveStatus(task.id)) {
-            segDir.deleteRecursively()
+            // 暂停/取消时保留分片目录，供下次继续
             return null
         }
 
@@ -769,24 +839,38 @@ class DownloadService : Service() {
         repeat(SEGMENT_MAX_RETRY) { attempt ->
             if (!isActiveStatus(task.id)) return
             try {
-                if (out.exists()) out.delete()
+                // 写到临时文件，成功后再原子替换，避免暂停时留下半截分片被误判为完成
+                val tmp = File(out.parentFile, "${out.name}.tmp")
+                if (tmp.exists()) tmp.delete()
                 val req = DownloadHttp.buildRequest(url, task.referer)
                 client.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) error("HTTP ${resp.code} segment=$segmentNo")
                     val body = resp.body ?: error("空响应 segment=$segmentNo")
-                    FileOutputStream(out).use { fos ->
+                    FileOutputStream(tmp).use { fos ->
                         body.byteStream().use { it.copyTo(fos) }
                     }
                 }
-                if (out.length() > 0L) return
-                error("空分片 segment=$segmentNo")
+                if (tmp.length() <= 0L) {
+                    tmp.delete()
+                    error("空分片 segment=$segmentNo")
+                }
+                if (out.exists()) out.delete()
+                if (!tmp.renameTo(out)) {
+                    tmp.inputStream().use { input ->
+                        FileOutputStream(out).use { input.copyTo(it) }
+                    }
+                    tmp.delete()
+                }
+                return
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 lastError = e
                 DownloadHttp.logWarn(
                     "segment retry id=${task.id} seg=$segmentNo attempt=${attempt + 1}/$SEGMENT_MAX_RETRY",
                     e
                 )
-                if (out.exists()) out.delete()
+                File(out.parentFile, "${out.name}.tmp").delete()
                 if (attempt < SEGMENT_MAX_RETRY - 1) {
                     delay(SEGMENT_RETRY_DELAY_MS * (attempt + 1L))
                 }
@@ -796,13 +880,16 @@ class DownloadService : Service() {
     }
 
     private fun cleanupParts(taskId: String) {
-        cacheDir.listFiles()
-            ?.filter { it.name.startsWith(taskId) }
-            ?.forEach {
-                runCatching {
-                    if (it.isDirectory) it.deleteRecursively() else it.delete()
+        val dirs = listOf(partsDir(), cacheDir)
+        dirs.forEach { dir ->
+            dir.listFiles()
+                ?.filter { it.name.startsWith(taskId) }
+                ?.forEach {
+                    runCatching {
+                        if (it.isDirectory) it.deleteRecursively() else it.delete()
+                    }
                 }
-            }
+        }
     }
 
     private suspend fun setStatus(id: String, status: DownloadStatus) {
@@ -864,7 +951,8 @@ class DownloadService : Service() {
         private const val SEGMENT_RETRY_DELAY_MS = 1_000L
         private const val WAKE_LOCK_TIMEOUT_MS = 30L * 60L * 1000L
         private const val WAKE_LOCK_RENEW_MS = 8L * 60L * 1000L
-        private const val DURATION_REWRITE_DELAY_MS = 2_500L
+        /** 断点临时文件目录名（位于 filesDir，避免系统清理 cacheDir） */
+        private const val PARTS_DIR = "download_parts"
 
         fun enqueue(
             context: Context,

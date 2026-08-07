@@ -6,6 +6,8 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.decode.VideoFrameDecoder
 import com.videoplay.app.data.db.AppDatabase
+import com.videoplay.app.data.db.MIGRATION_5_6
+import com.videoplay.app.data.db.MIGRATION_6_7
 import com.videoplay.app.data.download.DownloadService
 import com.videoplay.app.data.mediastore.MediaStoreScanner
 import com.videoplay.app.data.prefs.SettingsRepository
@@ -26,7 +28,10 @@ class VideoPlayApp : Application(), ImageLoaderFactory {
             this,
             AppDatabase::class.java,
             "videoplay.db"
-        ).fallbackToDestructiveMigration().build()
+        )
+            .addMigrations(MIGRATION_5_6, MIGRATION_6_7)
+            .fallbackToDestructiveMigration()
+            .build()
         settingsRepository = SettingsRepository(this)
         mediaStoreScanner = MediaStoreScanner(this)
         DownloadService.restore(this)

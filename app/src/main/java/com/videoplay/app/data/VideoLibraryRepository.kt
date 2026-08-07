@@ -2,6 +2,7 @@ package com.videoplay.app.data
 
 import com.videoplay.app.VideoPlayApp
 import com.videoplay.app.data.db.PlaybackProgressEntity
+import com.videoplay.app.data.download.HlsDurationResolver
 import com.videoplay.app.data.prefs.AppSettings
 import com.videoplay.app.domain.FolderItem
 import com.videoplay.app.domain.FolderSort
@@ -44,15 +45,18 @@ class VideoLibraryRepository(
         return try {
             val settings: AppSettings = settingsRepo.settings.first()
             val previousIds = sharedVideos.value.map { it.id }.toSet()
+            // 先按 0 时长阈值扫描，避免拼接 TS 被 MediaStore 误扫成十几秒后被误过滤
             val scanned = scanner.scanVideos(
                 minSizeBytes = settings.minSizeBytes,
-                minDurationMs = settings.minDurationMs
+                minDurationMs = 0L
             )
-            val newIds = scanned.map { it.id }.toSet()
+            val withTrustedDuration = applyTrustedDurations(scanned)
+                .filter { it.durationMs >= settings.minDurationMs }
+            val newIds = withTrustedDuration.map { it.id }.toSet()
             val added = (newIds - previousIds).size
             val removed = (previousIds - newIds).size
-            sharedVideos.value = scanned
-            sharedFolders.value = scanner.aggregateFolders(scanned)
+            sharedVideos.value = withTrustedDuration
+            sharedFolders.value = scanner.aggregateFolders(withTrustedDuration)
             val msg = if (manual) {
                 "手动刷新完成 · 新增 $added · 移除 $removed"
             } else {
@@ -91,6 +95,52 @@ class VideoLibraryRepository(
     }
 
     fun findVideo(videoId: Long): VideoItem? = sharedVideos.value.find { it.id == videoId }
+
+    /**
+     * MediaStore 对拼接 TS（video/mp2t）常把整片扫成十几秒。
+     * 用下载任务里记录的 EXTINF 总时长覆盖；缺失时按文件大小启发式回查 m3u8。
+     */
+    private suspend fun applyTrustedDurations(videos: List<VideoItem>): List<VideoItem> {
+        val dao = app.database.downloadTaskDao()
+        val completed = dao.getCompletedWithPath()
+        if (completed.isEmpty()) return videos
+        val byPath = completed
+            .filter { !it.localPath.isNullOrBlank() }
+            .associateBy { it.localPath!! }
+
+        return videos.map { video ->
+            val key = video.uri.toString()
+            val task = byPath[key] ?: return@map video
+            var trusted = task.durationMs
+            if (trusted <= 0L && looksLikeBrokenDuration(video) &&
+                (task.url.contains("m3u8", true) || task.mimeHint.contains("m3u8", true))
+            ) {
+                trusted = HlsDurationResolver.resolveMs(task.url, task.referer)
+                if (trusted > 0L) {
+                    dao.upsert(
+                        task.copy(
+                            durationMs = trusted,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                    )
+                }
+            }
+            if (trusted > video.durationMs) {
+                video.copy(durationMs = trusted)
+            } else {
+                video
+            }
+        }
+    }
+
+    private fun looksLikeBrokenDuration(video: VideoItem): Boolean {
+        // 大文件却只有极短时长：几乎一定是 MediaStore 误扫拼接 TS
+        val short = video.durationMs in 1L until 60_000L
+        val large = video.sizeBytes >= 80L * 1024L * 1024L
+        val tsLike = video.mimeType.contains("mp2t", true) ||
+            video.displayName.endsWith(".ts", true)
+        return short && (large || tsLike)
+    }
 
     fun siblings(video: VideoItem): List<VideoItem> {
         return scanner.sortVideos(

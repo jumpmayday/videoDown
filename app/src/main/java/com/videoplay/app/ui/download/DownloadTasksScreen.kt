@@ -317,7 +317,8 @@ private fun DownloadTaskCard(
     onResume: () -> Unit,
     onCancel: () -> Unit
 ) {
-    val isHls = task.mimeHint.contains("m3u8", ignoreCase = true)
+    val isHls = task.mimeHint.contains("m3u8", ignoreCase = true) ||
+        task.url.contains(".m3u8", ignoreCase = true)
     val progress = if (task.totalBytes > 0L) {
         (task.downloadedBytes.toFloat() / task.totalBytes.toFloat()).coerceIn(0f, 1f)
     } else {
@@ -331,6 +332,10 @@ private fun DownloadTaskCard(
     }
     val statusLabel = statusText(task.status)
     val statusColor = statusColor(task.status)
+    val sizeText = downloadSizeText(task, isHls)
+    val showProgress = task.status == DownloadStatus.RUNNING.name ||
+        task.status == DownloadStatus.PAUSED.name ||
+        task.status == DownloadStatus.QUEUED.name
 
     Row(
         modifier = Modifier
@@ -367,8 +372,20 @@ private fun DownloadTaskCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = statusLabel, color = statusColor, fontSize = 12.sp)
-                Text(text = percentText, color = statusColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = if (sizeText != null) "$statusLabel · $sizeText" else statusLabel,
+                    color = statusColor,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Text(
+                    text = percentText,
+                    color = statusColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
             if (task.errorMessage != null) {
                 Text(
@@ -380,10 +397,7 @@ private fun DownloadTaskCard(
                 )
             }
 
-            if (task.status == DownloadStatus.RUNNING.name ||
-                task.status == DownloadStatus.PAUSED.name ||
-                task.status == DownloadStatus.QUEUED.name
-            ) {
+            if (showProgress) {
                 Spacer(modifier = Modifier.height(8.dp))
                 LinearProgressIndicator(
                     progress = { progress },
@@ -391,16 +405,14 @@ private fun DownloadTaskCard(
                     color = LpPrimary,
                     trackColor = LpBg
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = if (isHls && task.totalBytes > 0L) {
-                        "分片进度：${task.downloadedBytes} / ${task.totalBytes}"
-                    } else {
-                        "${formatSize(task.downloadedBytes)} / ${formatSize(task.totalBytes.coerceAtLeast(task.downloadedBytes))}"
-                    },
-                    color = LpText3,
-                    fontSize = 12.sp
-                )
+                if (isHls && task.totalBytes > 0L) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "分片 ${task.downloadedBytes} / ${task.totalBytes}",
+                        color = LpText3,
+                        fontSize = 12.sp
+                    )
+                }
             }
 
             if (!selectionMode &&
@@ -427,6 +439,34 @@ private fun DownloadTaskCard(
                 }
             }
         }
+    }
+}
+
+/**
+ * 已完成大小 / 视频总大小。
+ * HLS 进度字段存的是分片数，体积走 contentBytes；直链两者一致。
+ */
+private fun downloadSizeText(task: DownloadTaskEntity, isHls: Boolean): String? {
+    val completed = when {
+        task.contentBytes > 0L -> task.contentBytes
+        !isHls && task.downloadedBytes > 0L -> task.downloadedBytes
+        else -> 0L
+    }
+    val total = when {
+        task.totalContentBytes > 0L -> task.totalContentBytes
+        !isHls && task.totalBytes > 0L -> task.totalBytes
+        else -> 0L
+    }
+    return when {
+        task.status == DownloadStatus.COMPLETED.name && (completed > 0L || total > 0L) ->
+            formatSize(total.coerceAtLeast(completed))
+        completed > 0L && total > 0L ->
+            "${formatSize(completed)} / ${formatSize(total.coerceAtLeast(completed))}"
+        completed > 0L ->
+            "已下载 ${formatSize(completed)}"
+        total > 0L ->
+            formatSize(total)
+        else -> null
     }
 }
 

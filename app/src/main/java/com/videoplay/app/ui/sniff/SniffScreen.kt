@@ -2,6 +2,7 @@ package com.videoplay.app.ui.sniff
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -28,13 +29,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -46,8 +56,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -64,8 +72,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,6 +88,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.videoplay.app.data.db.SniffFavoriteEntity
 import com.videoplay.app.data.db.SniffHistoryEntity
 import com.videoplay.app.data.sniff.MediaSniffer
 import com.videoplay.app.data.sniff.SniffedMedia
@@ -103,6 +119,8 @@ fun SniffScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val bottomSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val historySheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val favoritesSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val focusManager = LocalFocusManager.current
 
     DisposableEffect(Unit) {
         viewModel.syncNavFlags()
@@ -141,6 +159,34 @@ fun SniffScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = {
+                            val willFavorite = !state.isCurrentFavorite
+                            viewModel.toggleFavorite()
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    if (willFavorite) "已加入收藏" else "已取消收藏"
+                                )
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = if (state.isCurrentFavorite) {
+                                Icons.Filled.Star
+                            } else {
+                                Icons.Outlined.Star
+                            },
+                            contentDescription = if (state.isCurrentFavorite) "取消收藏" else "收藏当前页",
+                            tint = if (state.isCurrentFavorite) LpPrimary else LpText
+                        )
+                    }
+                    IconButton(onClick = viewModel::showFavoritesSheet) {
+                        Icon(
+                            Icons.Outlined.Bookmarks,
+                            contentDescription = "收藏夹",
+                            tint = LpText
+                        )
+                    }
                     IconButton(onClick = viewModel::showHistorySheet) {
                         Icon(
                             Icons.Default.History,
@@ -169,7 +215,7 @@ fun SniffScreen(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 IconButton(
                     onClick = { viewModel.goBack() },
@@ -191,31 +237,20 @@ fun SniffScreen(
                         tint = if (state.canGoForward) LpText else LpText3
                     )
                 }
-                OutlinedTextField(
+                BrowserAddressBar(
                     value = state.urlInput,
                     onValueChange = viewModel::setUrlInput,
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text("粘贴网页或视频地址", color = LpText3) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = LpSurface,
-                        unfocusedContainerColor = LpSurface,
-                        focusedBorderColor = LpPrimary.copy(alpha = 0.4f),
-                        unfocusedBorderColor = LpSurface,
-                        focusedTextColor = LpText,
-                        unfocusedTextColor = LpText,
-                        cursorColor = LpPrimary
-                    )
+                    onGo = {
+                        focusManager.clearFocus()
+                        viewModel.loadUrl(state.urlInput)
+                    },
+                    onReload = {
+                        focusManager.clearFocus()
+                        viewModel.reloadCurrent()
+                    },
+                    onClear = { viewModel.setUrlInput("") },
+                    modifier = Modifier.weight(1f)
                 )
-                Button(
-                    onClick = { viewModel.loadUrl(state.urlInput) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = LpPrimary,
-                        contentColor = LpOnPrimary
-                    )
-                ) {
-                    Text("加载")
-                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -248,7 +283,7 @@ fun SniffScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("输入地址后点击加载", color = LpText3, fontSize = 14.sp)
+                        Text("输入地址后按前往 / 回车加载", color = LpText3, fontSize = 14.sp)
                     }
                 }
             }
@@ -281,7 +316,7 @@ fun SniffScreen(
                 }
                 Icon(Icons.Default.Download, contentDescription = null)
                 Spacer(modifier = Modifier.size(6.dp))
-                Text("嗅探下载")
+                Text(if (state.isSniffing) "嗅探中…" else "嗅探下载")
             }
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -371,6 +406,154 @@ fun SniffScreen(
             )
         }
     }
+
+    if (state.showFavoritesSheet) {
+        ModalBottomSheet(
+            onDismissRequest = viewModel::dismissFavoritesSheet,
+            sheetState = favoritesSheetState,
+            containerColor = LpSurface
+        ) {
+            SniffFavoritesSheet(
+                favorites = state.favorites,
+                onSelect = viewModel::loadFromFavorite,
+                onDelete = viewModel::deleteFavorite,
+                onClearAll = viewModel::clearFavorites
+            )
+        }
+    }
+}
+
+@Composable
+private fun BrowserAddressBar(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onGo: () -> Unit,
+    onReload: () -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val focusRequester = remember { FocusRequester() }
+    val isHttps = value.startsWith("https://", ignoreCase = true)
+    Row(
+        modifier = modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(LpSurface)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Default.Lock,
+            contentDescription = null,
+            tint = if (isHttps) LpPrimary.copy(alpha = 0.85f) else LpText3,
+            modifier = Modifier.size(14.dp)
+        )
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier
+                .weight(1f)
+                .focusRequester(focusRequester),
+            singleLine = true,
+            textStyle = TextStyle(
+                color = LpText,
+                fontSize = 13.sp
+            ),
+            cursorBrush = SolidColor(LpPrimary),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Uri,
+                imeAction = ImeAction.Go
+            ),
+            keyboardActions = KeyboardActions(onGo = { onGo() }),
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (value.isBlank()) {
+                        Text("搜索或输入网址", color = LpText3, fontSize = 13.sp)
+                    }
+                    inner()
+                }
+            }
+        )
+        if (value.isNotBlank()) {
+            IconButton(
+                onClick = onClear,
+                modifier = Modifier.size(28.dp)
+            ) {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = "清除",
+                    tint = LpText3,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        IconButton(
+            onClick = onReload,
+            modifier = Modifier.size(28.dp)
+        ) {
+            Icon(
+                Icons.Default.Refresh,
+                contentDescription = "刷新",
+                tint = LpText2,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SniffFavoritesSheet(
+    favorites: List<SniffFavoriteEntity>,
+    onSelect: (SniffFavoriteEntity) -> Unit,
+    onDelete: (String) -> Unit,
+    onClearAll: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 24.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("收藏夹", color = LpText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            if (favorites.isNotEmpty()) {
+                TextButton(onClick = onClearAll) {
+                    Text("清空", color = LpText2, fontSize = 13.sp)
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        if (favorites.isEmpty()) {
+            Text(
+                "暂无收藏，浏览页面时点星标即可收藏",
+                color = LpText3,
+                fontSize = 14.sp,
+                modifier = Modifier.padding(vertical = 24.dp)
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                favorites.forEach { entry ->
+                    BookmarkRow(
+                        title = entry.title,
+                        url = entry.url,
+                        onSelect = { onSelect(entry) },
+                        onDelete = { onDelete(entry.url) }
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -410,39 +593,54 @@ private fun SniffHistorySheet(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 history.forEach { entry ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(LpBg)
-                            .clickable { onSelect(entry) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = entry.title,
-                                color = LpText,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = entry.url,
-                                color = LpText3,
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 2.dp)
-                            )
-                        }
-                        TextButton(onClick = { onDelete(entry.url) }) {
-                            Text("删除", color = LpText2, fontSize = 12.sp)
-                        }
-                    }
+                    BookmarkRow(
+                        title = entry.title,
+                        url = entry.url,
+                        onSelect = { onSelect(entry) },
+                        onDelete = { onDelete(entry.url) }
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BookmarkRow(
+    title: String,
+    url: String,
+    onSelect: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(LpBg)
+            .clickable(onClick = onSelect)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = LpText,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = url,
+                color = LpText3,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+        TextButton(onClick = onDelete) {
+            Text("删除", color = LpText2, fontSize = 12.sp)
         }
     }
 }
@@ -676,8 +874,7 @@ private fun SniffWebView(
         modifier = modifier,
         factory = { ctx ->
             SniffWebViewHolder.getOrCreate(ctx).apply {
-                // 若从父布局卸下后再次挂载，先清掉旧 parent
-                (parent as? android.view.ViewGroup)?.removeView(this)
+                (parent as? ViewGroup)?.removeView(this)
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
@@ -724,7 +921,6 @@ private fun SniffWebView(
             val prevNonce = webView.tag as? Int
             if (prevNonce != loadNonce && url.isNotBlank()) {
                 webView.tag = loadNonce
-                // 已在此 URL 时不强制 reload，避免返回页面时闪烁
                 if (webView.url != url) {
                     webView.loadUrl(url)
                 }
@@ -732,8 +928,7 @@ private fun SniffWebView(
             callbacks.onNav()
         },
         onRelease = {
-            // 不 destroy：保留会话，返回嗅探页可继续浏览
-            (it.parent as? android.view.ViewGroup)?.removeView(it)
+            (it.parent as? ViewGroup)?.removeView(it)
         }
     )
 }

@@ -1,10 +1,17 @@
 package com.videoplay.app.data.sniff
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.nio.charset.Charset
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
 
@@ -48,10 +55,24 @@ data class PlaySourceLink(
 
 object MediaSniffer {
 
+    private const val SNIFF_SOURCE_CONCURRENCY = 6
+
+    /** 解码失败时 JDK 填充的替换字符，用于判定编码猜错 */
+    private const val REPLACEMENT_CHAR = '\uFFFD'
+
+    /** meta charset 一般在 <head> 开头，扫描前 4KB 足够 */
+    private const val META_SCAN_BYTES = 4096
+
     private val client = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
         .followRedirects(true)
+        .dispatcher(
+            okhttp3.Dispatcher().apply {
+                maxRequests = 32
+                maxRequestsPerHost = 8
+            }
+        )
         .build()
 
     private val urlPattern = Pattern.compile(
@@ -96,6 +117,12 @@ object MediaSniffer {
         Pattern.CASE_INSENSITIVE
     )
 
+    /** 同时匹配 <meta charset="gbk"> 与 <meta http-equiv=... content="text/html; charset=gbk"> */
+    private val metaCharset = Pattern.compile(
+        """<meta[^>]+charset\s*=\s*["']?\s*([a-zA-Z0-9_\-]+)""",
+        Pattern.CASE_INSENSITIVE
+    )
+
     private val h1Pattern = Pattern.compile(
         """<h1[^>]*>(.*?)</h1>""",
         Pattern.DOTALL or Pattern.CASE_INSENSITIVE
@@ -119,32 +146,65 @@ object MediaSniffer {
         val pageTitle = extractPageTitle(html)
         val sources = extractPlaySources(html, pageUrl)
         if (sources.isNotEmpty()) {
-            val found = LinkedHashMap<String, SniffedMedia>()
-            for (source in sources) {
-                try {
-                    val playHtml = fetch(source.playPageUrl)
-                    parsePlayerMedia(
-                        html = playHtml,
-                        pageUrl = source.playPageUrl,
-                        fallbackTitle = pageTitle,
-                        sourceName = source.sourceName,
-                        episodeLabel = source.episodeLabel,
-                        refererPageUrl = source.playPageUrl
-                    ).forEach { media ->
-                        val key = normalizeUrlKey(media.url)
-                        if (!found.containsKey(key)) found[key] = media
+            val found = ConcurrentHashMap<String, SniffedMedia>()
+            // 当前页若已有 player，优先解析，避免空等全集爬取
+            parsePlayerMedia(
+                html = html,
+                pageUrl = pageUrl,
+                fallbackTitle = pageTitle,
+                sourceName = "",
+                episodeLabel = "",
+                refererPageUrl = pageUrl
+            ).forEach { media ->
+                found.putIfAbsent(normalizeUrlKey(media.url), media)
+            }
+            coroutineScope {
+                val semaphore = Semaphore(SNIFF_SOURCE_CONCURRENCY)
+                sources.map { source ->
+                    async {
+                        semaphore.withPermit {
+                            try {
+                                val playHtml = fetch(source.playPageUrl)
+                                parsePlayerMedia(
+                                    html = playHtml,
+                                    pageUrl = source.playPageUrl,
+                                    fallbackTitle = pageTitle,
+                                    sourceName = source.sourceName,
+                                    episodeLabel = source.episodeLabel,
+                                    refererPageUrl = source.playPageUrl
+                                ).forEach { media ->
+                                    found.putIfAbsent(normalizeUrlKey(media.url), media)
+                                }
+                            } catch (e: Exception) {
+                                android.util.Log.w(
+                                    "MediaSniffer",
+                                    "play source failed: ${source.playPageUrl}",
+                                    e
+                                )
+                            }
+                        }
                     }
-                } catch (e: Exception) {
-                    android.util.Log.w(
-                        "MediaSniffer",
-                        "play source failed: ${source.playPageUrl}",
-                        e
-                    )
-                }
+                }.awaitAll()
             }
             if (found.isNotEmpty()) return@withContext found.values.toList()
         }
         parseHtml(html, pageUrl, pageTitle)
+    }
+
+    /** 仅解析已拿到的 HTML（WebView 当前页），不做额外网络请求。 */
+    fun sniffLoadedHtml(html: String, pageUrl: String): List<SniffedMedia> {
+        if (html.isBlank()) return emptyList()
+        val pageTitle = extractPageTitle(html)
+        val fromPlayer = parsePlayerMedia(
+            html = html,
+            pageUrl = pageUrl,
+            fallbackTitle = pageTitle,
+            sourceName = "",
+            episodeLabel = "",
+            refererPageUrl = pageUrl
+        )
+        if (fromPlayer.isNotEmpty()) return fromPlayer
+        return parseHtml(html, pageUrl, pageTitle)
     }
 
     fun parseHtml(
@@ -410,7 +470,35 @@ object MediaSniffer {
             .build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("页面请求失败 HTTP ${resp.code}")
-            return resp.body?.string().orEmpty()
+            val body = resp.body ?: return ""
+            val headerCharset = runCatching { body.contentType()?.charset() }.getOrNull()
+            return decodeHtml(body.bytes(), headerCharset)
         }
+    }
+
+    /**
+     * 按 响应头 charset → HTML meta charset → UTF-8 的优先级解码页面。
+     * 影视站点大量使用 GBK/GB2312 且不在响应头声明 charset，若固定按 UTF-8 解码，
+     * 抓到的片名会变成乱码并被带进下载任务名。
+     */
+    private fun decodeHtml(bytes: ByteArray, headerCharset: Charset?): String {
+        if (bytes.isEmpty()) return ""
+        val charset = headerCharset ?: detectMetaCharset(bytes) ?: Charsets.UTF_8
+        val decoded = String(bytes, charset).removePrefix("\uFEFF")
+        if (!decoded.contains(REPLACEMENT_CHAR)) return decoded
+        // 声明的编码与实际内容不符时，退回中文站点最常见的 GBK 再试一次
+        val fallback = runCatching { Charset.forName("GBK") }.getOrNull()
+        if (fallback == null || fallback == charset) return decoded
+        val retried = String(bytes, fallback).removePrefix("\uFEFF")
+        return if (retried.contains(REPLACEMENT_CHAR)) decoded else retried
+    }
+
+    private fun detectMetaCharset(bytes: ByteArray): Charset? {
+        val head = String(bytes, 0, minOf(bytes.size, META_SCAN_BYTES), Charsets.ISO_8859_1)
+        val matcher = metaCharset.matcher(head)
+        if (!matcher.find()) return null
+        val name = matcher.group(1).orEmpty().trim().trim('"', '\'')
+        if (name.isBlank()) return null
+        return runCatching { Charset.forName(name) }.getOrNull()
     }
 }
