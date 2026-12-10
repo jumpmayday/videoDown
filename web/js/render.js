@@ -2,6 +2,8 @@
  * 把试卷数据画成 A4 卷面：卷头、大题分值、小题「（n分）」、答题空、作文格。
  */
 
+import { renderFigure } from "./figures.js";
+
 function escapeHtml(value) {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -43,78 +45,8 @@ function zuowenGrid(cells) {
   return html;
 }
 
-function figureSvg(name) {
-  if (name === "park") {
-    return `<svg class="scene" viewBox="0 0 320 140" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <rect width="320" height="140" fill="#e8f4fc"/>
-      <circle cx="52" cy="32" r="16" fill="#f4c430"/>
-      <rect x="0" y="100" width="320" height="40" fill="#8fbc6a"/>
-      <circle cx="230" cy="78" r="36" fill="#3f8f4a"/>
-      <rect x="222" y="90" width="16" height="30" fill="#7a4e2d"/>
-      <circle cx="130" cy="92" r="18" fill="#f3d1a3"/>
-      <rect x="122" y="108" width="16" height="22" fill="#3d6fb8"/>
-      <circle cx="170" cy="108" r="10" fill="#ddd"/>
-    </svg>`;
-  }
-  if (name === "spring") {
-    return `<svg class="scene" viewBox="0 0 320 140" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <rect width="320" height="140" fill="#e7f6ea"/>
-      <path d="M20 40 Q80 70 140 40 T260 50" fill="none" stroke="#7eb6d9" stroke-width="3"/>
-      <circle cx="80" cy="96" r="8" fill="#f7a1b8"/>
-      <circle cx="120" cy="90" r="8" fill="#f7a1b8"/>
-      <ellipse cx="210" cy="48" rx="18" ry="8" fill="#4a6fa5"/>
-      <rect x="0" y="110" width="320" height="30" fill="#9ccc65"/>
-    </svg>`;
-  }
-  if (name === "school") {
-    return `<svg class="scene" viewBox="0 0 320 140" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <rect width="320" height="140" fill="#f4f1e8"/>
-      <rect x="40" y="40" width="120" height="70" fill="#e7c7a0" stroke="#5b4636"/>
-      <polygon points="40,40 100,18 160,40" fill="#c45c4a"/>
-      <rect x="90" y="78" width="20" height="32" fill="#6b4a32"/>
-      <circle cx="220" cy="88" r="14" fill="#f3d1a3"/>
-      <circle cx="258" cy="88" r="14" fill="#f3d1a3"/>
-      <rect x="0" y="110" width="320" height="30" fill="#88b05a"/>
-    </svg>`;
-  }
-  if (name === "family") {
-    return `<svg class="scene" viewBox="0 0 320 140" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <rect width="320" height="140" fill="#fff6e8"/>
-      <rect x="70" y="70" width="180" height="40" fill="#d8b48a"/>
-      <circle cx="110" cy="58" r="14" fill="#f3d1a3"/>
-      <circle cx="160" cy="54" r="12" fill="#f3d1a3"/>
-      <circle cx="208" cy="58" r="14" fill="#f3d1a3"/>
-      <rect x="0" y="110" width="320" height="30" fill="#cfc0a8"/>
-    </svg>`;
-  }
-  if (name === "g1-solid") {
-    return `<svg class="scene" viewBox="0 0 320 110" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <rect x="24" y="36" width="70" height="44" fill="#cde8f5" stroke="#1f4b66"/>
-      <polygon points="24,36 44,22 114,22 94,36" fill="#9fd0e8" stroke="#1f4b66"/>
-      <polygon points="94,36 114,22 114,66 94,80" fill="#7fb7d4" stroke="#1f4b66"/>
-      <rect x="130" y="40" width="50" height="40" fill="#f3d39a" stroke="#1f4b66"/>
-      <polygon points="130,40 148,28 198,28 180,40" fill="#e6c07c" stroke="#1f4b66"/>
-      <circle cx="250" cy="58" r="26" fill="#e7e7e7" stroke="#1f4b66"/>
-    </svg>`;
-  }
-  if (name === "g1-plane") {
-    return `<svg class="scene" viewBox="0 0 320 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <circle cx="40" cy="50" r="22" fill="none" stroke="#1f4b66" stroke-width="2"/>
-      <rect x="80" y="28" width="44" height="44" fill="none" stroke="#1f4b66" stroke-width="2"/>
-      <polygon points="160,72 180,28 200,72" fill="none" stroke="#1f4b66" stroke-width="2"/>
-      <rect x="220" y="34" width="36" height="36" fill="#cde8f5" stroke="#1f4b66"/>
-      <circle cx="290" cy="52" r="18" fill="#ddd" stroke="#1f4b66"/>
-    </svg>`;
-  }
-  if (name === "g2-angle") {
-    return `<svg class="scene" viewBox="0 0 320 90" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <path d="M20 70 L20 20 L70 70" fill="none" stroke="#1f4b66" stroke-width="2"/>
-      <rect x="20" y="58" width="12" height="12" fill="none" stroke="#1f4b66"/>
-      <path d="M110 70 L150 20 L190 70" fill="none" stroke="#1f4b66" stroke-width="2"/>
-      <path d="M220 70 L300 70 L250 24" fill="none" stroke="#1f4b66" stroke-width="2"/>
-    </svg>`;
-  }
-  return "";
+function figureSvg(fig) {
+  return renderFigure(fig);
 }
 
 function verticalBlock(v) {
@@ -187,12 +119,39 @@ function renderChoice(items) {
   return html;
 }
 
+function renderJudge(items) {
+  let html = `<ol class="q-list judge-list">`;
+  for (const it of items) {
+    html += `<li class="q-block">
+      <span class="q-no">${it.no}.</span>${scoreMark(it.score)}
+      <span class="q-text">${escapeHtml(it.prompt)}</span>
+      <span class="judge-blank">（        ）</span>
+    </li>`;
+  }
+  html += "</ol>";
+  return html;
+}
+
+function renderSentence(items) {
+  let html = `<ol class="q-list">`;
+  for (const it of items) {
+    html += `<li class="q-block">
+      <div class="q-head"><span class="q-no">${it.no}.</span>${scoreMark(it.score)}
+        <span class="q-text">把下面的词语连成一句通顺的话：${escapeHtml(it.prompt)}</span></div>
+      ${writeLines(it.lines || 2)}
+    </li>`;
+  }
+  html += "</ol>";
+  return html;
+}
+
 function renderFill(items) {
   let html = `<ol class="q-list">`;
   for (const it of items) {
     html += `<li class="q-block">
       <span class="q-no">${it.no}.</span>${scoreMark(it.score)}
       <span class="q-text">${escapeHtml(it.prompt)}</span>
+      ${it.figure ? figureSvg(it.figure) : ""}
     </li>`;
   }
   html += "</ol>";
@@ -231,8 +190,9 @@ function renderWord(items) {
     html += `<li class="q-block word-q">
       <div class="q-head"><span class="q-no">${it.no}.</span>${scoreMark(it.score)}
         <span class="q-text">${escapeHtml(it.prompt)}</span></div>
+      ${it.figure ? figureSvg(it.figure) : ""}
       <p class="solve-lab">解：</p>
-      ${writeLines(4, "write-lines")}
+      ${writeLines(5, "write-lines")}
       <p class="solve-lab">答：${blank(120)}${it.unit ? escapeHtml(it.unit) : ""}</p>
     </li>`;
   }
@@ -261,7 +221,7 @@ function renderReading(items) {
       });
       html += `</div>`;
     }
-    html += writeLines(it.lines || 2);
+    html += writeLines(it.lines || 3);
     html += `</li>`;
   }
   html += "</ol>";
@@ -292,6 +252,8 @@ function renderItems(sec) {
   if (sec.layout === "pinyin" || kind === "pinyin") return renderPinyin(sec.items);
   if (sec.layout === "group" || kind === "group") return renderGroup(sec.items);
   if (kind === "choice" || sec.layout === "choice") return renderChoice(sec.items);
+  if (kind === "judge" || sec.layout === "judge") return renderJudge(sec.items);
+  if (kind === "sentence" || sec.layout === "sentence") return renderSentence(sec.items);
   if (kind === "calc" || sec.layout === "calc") return renderCalc(sec.items);
   if (kind === "shape") return renderShape(sec.items);
   if (kind === "word") return renderWord(sec.items);

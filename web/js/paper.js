@@ -34,15 +34,17 @@ const CN_NUM = "一二三四五六七八九十";
 
 const DEFAULT_ITEM_SCORE = {
   oral: 1,
-  fill: 2,
+  fill: 1,
   choice: 2,
-  calc: 4,
-  shape: 6,
-  word: 8,
-  pinyin: 2,
-  group: 2,
-  reading: 4,
-  writing: 30,
+  calc: 3,
+  shape: 4,
+  word: 5,
+  pinyin: 1,
+  group: 1,
+  judge: 1,
+  sentence: 2,
+  reading: 3,
+  writing: 20,
 };
 
 function sumItems(items) {

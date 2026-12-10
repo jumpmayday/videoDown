@@ -13,6 +13,8 @@ import {
   POEMS,
   SYNONYMS,
   WRITING_PROMPTS,
+  JUDGE_BANK,
+  SENTENCE_BANK,
   charsFor,
   unitsForChinese,
 } from "./chinese-data.js";
@@ -203,15 +205,20 @@ function readingSection(rng, grade, term, difficulty, qCount) {
     pool = PASSAGES.filter((p) => p.grade <= grade);
   }
   const passage = rng.pick(pool);
-  const qs = passage.questions.slice(0, qCount);
-  while (qs.length < qCount) {
-    qs.push({
-      type: "qa",
-      q: "用自己的话写写你读了这段话以后的感受。（注意写完整）",
-      a: "围绕短文内容谈感受即可。",
-    });
+  const extras = [
+    { type: "qa", q: "给短文另起一个题目。", a: "符合文意即可。" },
+    { type: "qa", q: "把你最喜欢的一句话抄下来，并说说为什么喜欢。", a: "略" },
+    { type: "qa", q: "假如你是文中的一个人，你会怎么想、怎么做？", a: "围绕短文谈感受即可。" },
+    { type: "qa", q: "用自己的话把这件事说给家人听，写两三句。", a: "抓住主要人物和事情。" },
+  ];
+  const qs = passage.questions.slice();
+  let ei = 0;
+  while (qs.length < qCount && ei < extras.length) {
+    qs.push(extras[ei]);
+    ei += 1;
   }
-  return qs.map((q, i) => ({
+  const qsUse = qs.slice(0, qCount);
+  return qsUse.map((q, i) => ({
     kind: "reading",
     prompt: q.q,
     options: q.options || null,
@@ -219,6 +226,27 @@ function readingSection(rng, grade, term, difficulty, qCount) {
     qType: q.type,
     passage: i === 0 ? { title: passage.title, text: passage.text } : null,
     lines: q.type === "qa" ? (grade >= 5 ? 4 : 3) : 1,
+  }));
+}
+
+function judgeItems(rng, grade, term, n) {
+  let pool = JUDGE_BANK.filter((j) => j.grade <= grade && (term === "全年" || j.term === term || j.grade < grade));
+  if (pool.length < n) pool = JUDGE_BANK;
+  return rng.pickN(pool, Math.min(n, pool.length)).map((j) => ({
+    kind: "judge",
+    prompt: j.q,
+    answer: j.a,
+  }));
+}
+
+function sentenceItems(rng, grade, term, n) {
+  let pool = SENTENCE_BANK.filter((s) => s.grade <= grade);
+  if (pool.length < n) pool = SENTENCE_BANK;
+  return rng.pickN(pool, Math.min(n, pool.length)).map((s) => ({
+    kind: "sentence",
+    prompt: s.words.join("  /  "),
+    answer: s.a,
+    lines: 2,
   }));
 }
 
@@ -247,26 +275,32 @@ export function generateChinesePaper(ctx) {
   const basic = structure === "oral" || structure === "basic";
   const readingFocus = structure === "word" || structure === "reading";
 
-  let pinyinN = compact ? 5 : 10;
-  let groupN = compact ? 3 : 5;
-  let fillN = compact ? 3 : 5;
-  let choiceN = compact ? 2 : 5;
-  let readN = compact ? 3 : grade >= 5 ? 5 : 4;
+  let pinyinN = compact ? 8 : 12;
+  let groupN = compact ? 4 : 8;
+  let fillN = compact ? 5 : 10;
+  let choiceN = compact ? 4 : 8;
+  let judgeN = compact ? 4 : 8;
+  let sentenceN = compact ? 2 : 4;
+  let readN = compact ? 4 : 6;
   let hasWriting = true;
 
   if (basic) {
-    pinyinN = 12;
-    groupN = 8;
-    fillN = 8;
-    choiceN = 6;
+    pinyinN = 16;
+    groupN = 10;
+    fillN = 10;
+    choiceN = 8;
+    judgeN = 8;
+    sentenceN = 4;
     readN = 0;
     hasWriting = false;
   } else if (readingFocus) {
     pinyinN = 0;
     groupN = 0;
-    fillN = 4;
+    fillN = 6;
     choiceN = 4;
-    readN = 6;
+    judgeN = 0;
+    sentenceN = 0;
+    readN = 8;
     hasWriting = true;
   }
 
@@ -297,6 +331,20 @@ export function generateChinesePaper(ctx) {
       title: cnTitle(sections.length, "选择（把正确答案填在括号里）"),
       items: choiceItems(rng, grade, term, choiceN),
       layout: "choice",
+    });
+  }
+  if (judgeN) {
+    sections.push({
+      title: cnTitle(sections.length, "判断（对的打√，错的打×）"),
+      items: judgeItems(rng, grade, term, judgeN),
+      layout: "judge",
+    });
+  }
+  if (sentenceN) {
+    sections.push({
+      title: cnTitle(sections.length, "连词成句"),
+      items: sentenceItems(rng, grade, term, sentenceN),
+      layout: "sentence",
     });
   }
   if (readN) {

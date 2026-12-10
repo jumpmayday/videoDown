@@ -279,11 +279,25 @@ function includeSecondSemester(term, difficulty) {
   return difficulty !== "easy";
 }
 
-function oralCount(structure, difficulty) {
-  const base =
-    structure === "compact" ? 12 : structure === "oral" ? 36 : structure === "word" ? 0 : 20;
-  if (difficulty === "hard" && structure === "standard") return 16;
-  return base;
+function paperCounts(structure, grade) {
+  // 标准卷按小学单元/期末卷题量：口算约 20，填空选择计算应用都够铺 2–4 页
+  if (structure === "compact") {
+    return { oral: 12, fill: 6, choice: 4, calc: 4, word: 3, shape: 0 };
+  }
+  if (structure === "oral") {
+    return { oral: 40, fill: 0, choice: 0, calc: 0, word: 0, shape: 0 };
+  }
+  if (structure === "word") {
+    return { oral: 0, fill: 8, choice: 0, calc: 6, word: 8, shape: 0 };
+  }
+  return {
+    oral: 20,
+    fill: 10,
+    choice: 8,
+    calc: 8,
+    word: 6,
+    shape: grade <= 2 ? 2 : 0,
+  };
 }
 
 function genOralG1(rng, term, difficulty) {
@@ -488,11 +502,13 @@ function generateFills(rng, grade, term, difficulty, count) {
         tryPush(items, itemFill(`${n} 在 ${n - 1} 的后面，${n} 比 ${n - 1}（    ）。（填：大 / 小）`, "大"));
       } else if (type === "clock") {
         const h = rng.int(1, 12);
-        if (difficulty === "easy" || rng.chance(0.6)) {
-          tryPush(items, itemFill(`时针指着 ${h}，分针指着 12，现在是（    ）时。`, nstr(h)));
-        } else {
-          tryPush(items, itemFill(`时针指着 ${h} 和 ${h === 12 ? 1 : h + 1} 中间，分针指着 6，现在是（    ）时半。`, nstr(h)));
-        }
+        const half = difficulty !== "easy" && rng.chance(0.4);
+        const item = itemFill(
+          half ? "看钟面，现在是（    ）时半。" : "看钟面，现在是（    ）时。",
+          half ? `${h}时半` : nstr(h),
+        );
+        item.figure = { type: "clock", hour: h, minute: half ? 30 : 0 };
+        tryPush(items, item);
       } else {
         const a = rng.int(1, 8);
         const b = rng.int(1, 9 - a);
@@ -831,11 +847,15 @@ function generateWords(rng, grade, term, difficulty, count) {
     } else if (grade === 3 && !second) {
       const l = rng.int(6, 20);
       const w = rng.int(4, l);
-      tryPush(items, itemWord(`一个长方形长 ${l} 米、宽 ${w} 米，周长是多少米？`, 2 * (l + w), "米"));
+      const it = itemWord(`一个长方形长 ${l} 米、宽 ${w} 米，周长是多少米？`, 2 * (l + w), "米");
+      it.figure = { type: "rect", length: l, width: w };
+      tryPush(items, it);
     } else if (grade === 3 && second) {
       const l = rng.int(6, 16);
       const w = rng.int(4, l);
-      tryPush(items, itemWord(`一块长方形菜地长 ${l} 米、宽 ${w} 米，面积是多少平方米？`, l * w, "平方米"));
+      const it = itemWord(`一块长方形菜地长 ${l} 米、宽 ${w} 米，面积是多少平方米？`, l * w, "平方米");
+      it.figure = { type: "rect", length: l, width: w };
+      tryPush(items, it);
     } else if (grade === 4 && !second) {
       const a = rng.int(120, 240);
       const b = rng.int(12, 18);
@@ -875,38 +895,41 @@ function generateWords(rng, grade, term, difficulty, count) {
 
 function generateShapes(rng, grade, term, difficulty) {
   const second = includeSecondSemester(term, difficulty);
-  if (grade === 1 && !second) {
-    return [
-      {
-        kind: "shape",
-        prompt: "数一数：下图有几个长方体、几个球体？（在括号里填数）",
-        figure: "g1-solid",
-        answer: "长方体 2 个，球体 1 个",
-        blanks: ["长方体（    ）个", "球体（    ）个"],
-      },
-    ];
+  const items = [];
+  if (grade === 1) {
+    items.push({
+      kind: "shape",
+      prompt: "看图，写出各立体图形的名称。",
+      figure: "solids",
+      answer: "长方体、正方体、球、圆柱",
+      blanks: ["①（        ）", "②（        ）", "③（        ）", "④（        ）"],
+    });
+    items.push({
+      kind: "shape",
+      prompt: "看图，写出各平面图形的名称。",
+      figure: "planes",
+      answer: "圆、正方形、三角形、长方形",
+      blanks: ["①（        ）", "②（        ）", "③（        ）", "④（        ）"],
+    });
+  } else if (grade === 2 && !second) {
+    items.push({
+      kind: "shape",
+      prompt: "看图，在直角下面打「√」，在锐角、钝角下面写出名称。",
+      figure: "angles",
+      answer: "直角、锐角、钝角",
+      blanks: ["①（        ）", "②（        ）", "③（        ）"],
+    });
+    items.push({
+      kind: "shape",
+      prompt: "看图，写出各立体图形的名称。",
+      figure: "solids",
+      answer: "长方体、正方体、球、圆柱",
+      blanks: ["①（        ）", "②（        ）", "③（        ）", "④（        ）"],
+    });
   }
-  if (grade === 1 && second) {
-    return [
-      {
-        kind: "shape",
-        prompt: "圈出平面图形，在立体图形下面打「×」。",
-        figure: "g1-plane",
-        answer: "圆、正方形、三角形为平面图形；正方体、球为立体图形",
-      },
-    ];
-  }
-  if (grade === 2 && !second) {
-    return [
-      {
-        kind: "shape",
-        prompt: "下面哪些是直角？请在直角旁打「√」。",
-        figure: "g2-angle",
-        answer: "图中开口为方形的角是直角",
-      },
-    ];
-  }
-  return [];
+  void rng;
+  void difficulty;
+  return items;
 }
 
 function section(title, score, items, layout) {
@@ -916,13 +939,13 @@ function section(title, score, items, layout) {
 export function generateMathPaper(ctx) {
   const { rng, grade, term, difficulty, structure } = ctx;
   const sections = [];
-  const oralN = oralCount(structure, difficulty);
-  const fillN = structure === "oral" ? 0 : structure === "compact" ? 4 : 6;
-  const choiceN = structure === "oral" ? 0 : structure === "word" ? 0 : structure === "compact" ? 3 : 4;
-  const calcN = structure === "oral" || structure === "word" ? 0 : structure === "compact" ? 3 : 4;
-  const wordN =
-    structure === "oral" ? 0 : structure === "word" ? 8 : structure === "compact" ? 2 : difficulty === "hard" ? 4 : 3;
-  const useShape = structure === "standard" && grade <= 2;
+  const c = paperCounts(structure, grade);
+  const oralN = c.oral;
+  const fillN = c.fill;
+  const choiceN = c.choice;
+  const calcN = c.calc;
+  const wordN = c.word;
+  const useShape = c.shape > 0;
 
   if (oralN > 0) {
     sections.push(section("一、口算（直接写得数）", oralN, generateOral(rng, grade, term, difficulty, oralN), "grid"));

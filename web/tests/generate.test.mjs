@@ -95,4 +95,14 @@ const dummy = allocateScores(
 );
 assert(dummy.reduce((s, sec) => s + sec.score, 0) === 100, "allocateScores 应为 100");
 
-console.log(`ok ${n} 套标准卷 + 结构/满分组合 + 复现检查`);
+function itemCount(paper) {
+  return paper.sections.reduce((s, sec) => s + sec.items.length, 0);
+}
+const thickMath = generatePaper({ subject: "math", grade: 1, term: "上", difficulty: "medium", structure: "standard", fullScore: 100, seed: 9 });
+const thickCn = generatePaper({ subject: "chinese", grade: 1, term: "上", difficulty: "medium", structure: "standard", fullScore: 100, seed: 9 });
+assert(itemCount(thickMath) >= 45, `数学标准卷题量偏少：${itemCount(thickMath)}`);
+assert(itemCount(thickCn) >= 45, `语文标准卷题量偏少：${itemCount(thickCn)}`);
+const writing = thickCn.sections.find((s) => s.layout === "writing");
+assert(writing && writing.items[0].figure === "park", "一年级上册看图写话应配公园线稿");
+
+console.log(`ok ${n} 套标准卷 + 结构/满分组合 + 复现检查；数学${itemCount(thickMath)}题 语文${itemCount(thickCn)}题`);
