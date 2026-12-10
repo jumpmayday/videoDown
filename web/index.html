@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>人教版小学试卷生成</title>
+    <meta name="description" content="人教版（PEP）小学语文、数学 1–6 年级试卷生成，本地出卷，直接打印。" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif+SC:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./css/app.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="panel no-print" aria-label="出卷设置">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M5 4h11l3 4-3 4H5z" />
+              <path d="M5 12h11l3 4-3 4H5z" />
+            </svg>
+          </div>
+          <div>
+            <h1>人教版小学试卷</h1>
+            <p>语文 · 数学　1–6 年级　本地生成 · 不上传</p>
+          </div>
+        </div>
+
+        <div class="field">
+          <span id="lbl-subject">科目</span>
+          <div class="seg" role="radiogroup" aria-labelledby="lbl-subject">
+            <label><input type="radio" name="subject" value="math" checked /><span>数学</span></label>
+            <label><input type="radio" name="subject" value="chinese" /><span>语文</span></label>
+          </div>
+        </div>
+
+        <div class="field">
+          <span id="lbl-grade">年级</span>
+          <div class="seg" role="radiogroup" aria-labelledby="lbl-grade" id="grade-group"></div>
+        </div>
+
+        <div class="field">
+          <span id="lbl-term">学期</span>
+          <div class="seg" role="radiogroup" aria-labelledby="lbl-term">
+            <label><input type="radio" name="term" value="上" checked /><span>上册</span></label>
+            <label><input type="radio" name="term" value="下" /><span>下册</span></label>
+            <label><input type="radio" name="term" value="全年" /><span>全年</span></label>
+          </div>
+        </div>
+
+        <div class="field">
+          <span id="lbl-diff">困难度</span>
+          <div class="seg" role="radiogroup" aria-labelledby="lbl-diff">
+            <label><input type="radio" name="difficulty" value="easy" /><span>简单</span></label>
+            <label><input type="radio" name="difficulty" value="medium" checked /><span>中等</span></label>
+            <label><input type="radio" name="difficulty" value="hard" /><span>困难</span></label>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="structure">套卷结构</label>
+          <select id="structure">
+            <option value="standard">标准卷（多种题型）</option>
+            <option value="compact">精简卷（题量较少）</option>
+            <option value="oral">专项：口算 / 字词基础</option>
+            <option value="word">专项：应用题 / 阅读习作</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="fullScore">卷面满分</label>
+          <select id="fullScore">
+            <option value="100" selected>100 分</option>
+            <option value="50">50 分（小测）</option>
+            <option value="120">120 分</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="customTitle">试卷标题（可改）</label>
+          <input id="customTitle" type="text" maxlength="40" placeholder="留空则自动生成" autocomplete="off" />
+        </div>
+
+        <div class="field">
+          <label for="seedInput">卷号种子（再现同一套）</label>
+          <input id="seedInput" type="text" inputmode="numeric" placeholder="生成后自动填写" autocomplete="off" />
+        </div>
+
+        <div class="actions">
+          <button type="button" class="btn btn-primary" id="btn-new">生成新卷</button>
+          <button type="button" class="btn btn-ghost" id="btn-again">再出一套（新卷号）</button>
+          <button type="button" class="btn btn-print" id="btn-print">打印 / 导出 PDF</button>
+          <button type="button" class="btn btn-ghost" id="btn-print-ans">打印试卷 + 答案</button>
+        </div>
+
+        <label class="toggle" for="showAnswers">
+          <input type="checkbox" id="showAnswers" />
+          预览中显示参考答案
+        </label>
+
+        <p class="status" id="status" role="status"></p>
+        <ul class="hint-list">
+          <li>教材锁定人教版（数学 PEP，语文统编人教版）。</li>
+          <li>全部在浏览器生成，不收集班级、姓名或作答。</li>
+          <li>打印时只出试卷，左侧设置栏会自动隐藏。</li>
+        </ul>
+      </aside>
+
+      <main class="stage">
+        <div class="stage-bar no-print">
+          <span id="preview-label">A4 预览 · 灰色横线约为分页位置 · 可直接在纸上作答</span>
+          <span id="score-check"></span>
+        </div>
+        <div id="paper-host"></div>
+      </main>
+    </div>
+    <script type="module" src="./js/app.js"></script>
+  </body>
+</html>

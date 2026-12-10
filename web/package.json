@@ -1,0 +1,9 @@
+{
+  "name": "pep-exam-paper",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tests/generate.test.mjs",
+    "start": "python3 -m http.server 4173 --bind 127.0.0.1"
+  }
+}
