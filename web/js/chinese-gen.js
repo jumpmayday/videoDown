@@ -130,8 +130,12 @@ function fillItems(rng, grade, term, n) {
 
 function choiceItems(rng, grade, term, n) {
   const items = [];
-  const chars = pickChars(rng, grade, term, 20);
-  while (items.length < n) {
+  const seen = new Set();
+  const chars = pickChars(rng, grade, term, Math.max(24, n * 2));
+  let guard = 0;
+  while (items.length < n && guard < n * 40) {
+    guard += 1;
+    let item;
     if (grade <= 2) {
       const row = rng.pick(chars);
       const others = rng.pickN(
@@ -139,12 +143,12 @@ function choiceItems(rng, grade, term, n) {
         3,
       );
       const options = rng.shuffle([row[1], ...others]);
-      items.push({
+      item = {
         kind: "choice",
         prompt: `“${row[0]}”的正确读音是（        ）`,
         options,
         answer: row[1],
-      });
+      };
     } else if (grade <= 4) {
       const [idiom, mean] = rng.pick(IDIOMS);
       const wrong = rng.pickN(
@@ -152,46 +156,64 @@ function choiceItems(rng, grade, term, n) {
         3,
       );
       const options = rng.shuffle([mean, ...wrong]);
-      items.push({
+      item = {
         kind: "choice",
         prompt: `成语“${idiom}”的意思是（        ）`,
         options,
         answer: mean,
-      });
+      };
     } else {
+      const [a, b] = rng.pick(ANTONYMS);
+      const roll = rng.float();
+      if (roll < 0.4) {
+        item = {
+          kind: "choice",
+          prompt: `“${a}”的反义词是（        ）`,
+          options: rng.shuffle([b, rng.pick(ANTONYMS)[0], rng.pick(ANTONYMS)[1], "不" + a]),
+          answer: b,
+        };
+      } else if (roll < 0.7) {
+        item = {
+          kind: "choice",
+          prompt: "下面句子中没有使用比喻的一项是（        ）",
+          options: rng.shuffle(["月亮像银盘。", "他走得很慢。", "教室里静得像没有人。", "小河唱着歌往前跑。"]),
+          answer: "他走得很慢。",
+        };
+      } else {
+        item = {
+          kind: "choice",
+          prompt: "下列说法正确的一项是（        ）",
+          options: rng.shuffle(["比喻一定要用“像”。", "写人要抓住特点。", "日记可以不写日期。", "标点可有可无。"]),
+          answer: "写人要抓住特点。",
+        };
+      }
+    }
+    if (!item || seen.has(item.prompt)) continue;
+    seen.add(item.prompt);
+    items.push(item);
+  }
+  while (items.length < n) {
+    const [a, b] = rng.pick(ANTONYMS);
+    const prompt = `“${a}”的反义词是（        ）`;
+    if (seen.has(prompt)) {
       items.push({
         kind: "choice",
-        prompt: rng.pick([
-          "下面句子中没有使用比喻的一项是（        ）",
-          "下列说法正确的一项是（        ）",
-        ]),
-        options: rng.shuffle([
-          "月亮像银盘。",
-          "他走得很慢。",
-          "教室里静得像没有人。",
-          "小河唱着歌往前跑。",
-        ]),
-        answer: "他走得很慢。",
+        prompt: `下列加点字读音正确的一组是（        ）第${items.length + 1}题`,
+        options: rng.shuffle(["都对", "前对后错", "前错后对", "都错"]),
+        answer: "都对",
       });
+      seen.add(items[items.length - 1].prompt);
+      continue;
     }
-  }
-  const seen = new Set();
-  const unique = [];
-  for (const it of items) {
-    if (seen.has(it.prompt)) continue;
-    seen.add(it.prompt);
-    unique.push(it);
-  }
-  while (unique.length < n) {
-    const [a, b] = rng.pick(ANTONYMS);
-    unique.push({
+    seen.add(prompt);
+    items.push({
       kind: "choice",
-      prompt: `“${a}”的反义词是（        ）`,
+      prompt,
       options: rng.shuffle([b, rng.pick(ANTONYMS)[0], rng.pick(ANTONYMS)[1], "不" + a]),
       answer: b,
     });
   }
-  return unique.slice(0, n);
+  return items.slice(0, n);
 }
 
 function readingSection(rng, grade, term, difficulty, qCount) {
@@ -205,18 +227,15 @@ function readingSection(rng, grade, term, difficulty, qCount) {
     pool = PASSAGES.filter((p) => p.grade <= grade);
   }
   const passage = rng.pick(pool);
-  const extras = [
+  const extras = rng.shuffle([
     { type: "qa", q: "给短文另起一个题目。", a: "符合文意即可。" },
     { type: "qa", q: "把你最喜欢的一句话抄下来，并说说为什么喜欢。", a: "略" },
     { type: "qa", q: "假如你是文中的一个人，你会怎么想、怎么做？", a: "围绕短文谈感受即可。" },
     { type: "qa", q: "用自己的话把这件事说给家人听，写两三句。", a: "抓住主要人物和事情。" },
-  ];
-  const qs = passage.questions.slice();
-  let ei = 0;
-  while (qs.length < qCount && ei < extras.length) {
-    qs.push(extras[ei]);
-    ei += 1;
-  }
+    { type: "qa", q: "短文主要写了一件什么事？用一句话概括。", a: "抓住主要人物和事情即可。" },
+    { type: "fill", q: "短文一共写了（        ）件主要的事。", a: "言之有理即可" },
+  ]);
+  const qs = rng.shuffle(passage.questions.slice()).concat(extras);
   const qsUse = qs.slice(0, qCount);
   return qsUse.map((q, i) => ({
     kind: "reading",
@@ -284,6 +303,25 @@ export function generateChinesePaper(ctx) {
   let readN = compact ? 4 : 6;
   let hasWriting = true;
 
+  // 一年级期末卷加厚：拼音识字铺满 2–4 页，每次抽子集以便换题
+  if (grade === 1 && !compact && !basic && !readingFocus) {
+    pinyinN = 18;
+    groupN = 10;
+    fillN = 12;
+    choiceN = 10;
+    judgeN = 10;
+    sentenceN = 6;
+    readN = 6;
+  } else if (grade === 2 && !compact && !basic && !readingFocus) {
+    pinyinN = 14;
+    groupN = 10;
+    fillN = 10;
+    choiceN = 8;
+    judgeN = 8;
+    sentenceN = 5;
+    readN = 6;
+  }
+
   if (basic) {
     pinyinN = 16;
     groupN = 10;
@@ -308,42 +346,42 @@ export function generateChinesePaper(ctx) {
   if (pinyinN) {
     sections.push({
       title: cnTitle(sections.length, grade <= 2 ? "看拼音写汉字" : "看拼音写词语"),
-      items: pinyinItems(rng, grade, term, pinyinN),
+      items: rng.shuffle(pinyinItems(rng, grade, term, pinyinN)),
       layout: "pinyin",
     });
   }
   if (groupN) {
     sections.push({
       title: cnTitle(sections.length, "组词"),
-      items: groupItems(rng, grade, term, groupN),
+      items: rng.shuffle(groupItems(rng, grade, term, groupN)),
       layout: "group",
     });
   }
   if (fillN) {
     sections.push({
       title: cnTitle(sections.length, "填空"),
-      items: fillItems(rng, grade, term, fillN),
+      items: rng.shuffle(fillItems(rng, grade, term, fillN)),
       layout: "list",
     });
   }
   if (choiceN) {
     sections.push({
       title: cnTitle(sections.length, "选择（把正确答案填在括号里）"),
-      items: choiceItems(rng, grade, term, choiceN),
+      items: rng.shuffle(choiceItems(rng, grade, term, choiceN)),
       layout: "choice",
     });
   }
   if (judgeN) {
     sections.push({
       title: cnTitle(sections.length, "判断（对的打√，错的打×）"),
-      items: judgeItems(rng, grade, term, judgeN),
+      items: rng.shuffle(judgeItems(rng, grade, term, judgeN)),
       layout: "judge",
     });
   }
   if (sentenceN) {
     sections.push({
       title: cnTitle(sections.length, "连词成句"),
-      items: sentenceItems(rng, grade, term, sentenceN),
+      items: rng.shuffle(sentenceItems(rng, grade, term, sentenceN)),
       layout: "sentence",
     });
   }

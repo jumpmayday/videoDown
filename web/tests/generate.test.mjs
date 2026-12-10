@@ -98,11 +98,59 @@ assert(dummy.reduce((s, sec) => s + sec.score, 0) === 100, "allocateScores 应�
 function itemCount(paper) {
   return paper.sections.reduce((s, sec) => s + sec.items.length, 0);
 }
+
+function fingerprint(paper) {
+  return paper.sections
+    .map((s) =>
+      s.items
+        .map((it) => `${it.kind}|${it.prompt}|${it.pinyin || ""}|${it.figure || ""}|${it.passage?.title || ""}`)
+        .join("~"),
+    )
+    .join("||");
+}
+
 const thickMath = generatePaper({ subject: "math", grade: 1, term: "上", difficulty: "medium", structure: "standard", fullScore: 100, seed: 9 });
 const thickCn = generatePaper({ subject: "chinese", grade: 1, term: "上", difficulty: "medium", structure: "standard", fullScore: 100, seed: 9 });
 assert(itemCount(thickMath) >= 45, `数学标准卷题量偏少：${itemCount(thickMath)}`);
-assert(itemCount(thickCn) >= 45, `语文标准卷题量偏少：${itemCount(thickCn)}`);
+assert(itemCount(thickCn) >= 60, `语文标准卷题量偏少：${itemCount(thickCn)}`);
 const writing = thickCn.sections.find((s) => s.layout === "writing");
-assert(writing && writing.items[0].figure === "park", "一年级上册看图写话应配公园线稿");
+assert(writing && writing.items[0].figure, "一年级上册看图写话应配线稿");
+assert(
+  ["park", "school", "family", "spring"].includes(writing.items[0].figure),
+  `看图写话插图非法：${writing.items[0].figure}`,
+);
+assert(writing.items[0].score >= 10 && writing.items[0].score <= 15, `看图写话 ${writing.items[0].score} 分不在 10–15`);
+const lastSec = thickCn.sections[thickCn.sections.length - 1];
+const lastItem = lastSec.items[lastSec.items.length - 1];
+assert(lastItem.score <= 15, `一年级末题 ${lastItem.score} 分过高`);
+const reading = thickCn.sections.find((s) => s.layout === "reading");
+assert(reading && reading.score >= 10 && reading.score <= 20, `阅读 ${reading && reading.score} 不在 10–20`);
 
-console.log(`ok ${n} 套标准卷 + 结构/满分组合 + 复现检查；数学${itemCount(thickMath)}题 语文${itemCount(thickCn)}题`);
+const regen = [];
+for (let i = 0; i < 3; i += 1) {
+  regen.push(
+    generatePaper({
+      subject: "chinese",
+      grade: 1,
+      term: "上",
+      difficulty: "medium",
+      structure: "standard",
+      fullScore: 100,
+      entropy: `regen-${i}-nonce`,
+    }),
+  );
+}
+assert(fingerprint(regen[0]) !== fingerprint(regen[1]), "连续生成第 1、2 套语文应不同");
+assert(fingerprint(regen[1]) !== fingerprint(regen[2]), "连续生成第 2、3 套语文应不同");
+assert(fingerprint(regen[0]) !== fingerprint(regen[2]), "连续生成第 1、3 套语文应不同");
+for (const p of regen) {
+  checkPaper(p, 100, "regen-cn");
+  const w = p.sections.find((s) => s.layout === "writing");
+  assert(w.items[0].score <= 15, `再生卷写话 ${w.items[0].score} 分过高`);
+  const last = p.sections[p.sections.length - 1].items.slice(-1)[0];
+  assert(last.score <= 15, `再生卷末题 ${last.score} 分过高`);
+}
+
+console.log(
+  `ok ${n} 套标准卷 + 结构/满分组合 + 复现检查；数学${itemCount(thickMath)}题 语文${itemCount(thickCn)}题 写话${writing.items[0].score}分`,
+);

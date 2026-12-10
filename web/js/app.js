@@ -3,6 +3,9 @@ import { renderPaper } from "./render.js";
 
 const $ = (id) => document.getElementById(id);
 
+/** 同一毫秒连点「生成新卷」也要换种子 */
+let genNonce = 0;
+
 function selected(name) {
   const el = document.querySelector(`input[name="${name}"]:checked`);
   return el ? el.value : null;
@@ -10,6 +13,9 @@ function selected(name) {
 
 function readConfig(freshSeed) {
   const seedRaw = $("seedInput").value.trim();
+  if (freshSeed) {
+    genNonce += 1;
+  }
   return {
     subject: selected("subject") || "math",
     grade: Number(selected("grade") || 1),
@@ -19,7 +25,9 @@ function readConfig(freshSeed) {
     fullScore: Number($("fullScore").value) || 100,
     customTitle: $("customTitle").value,
     seed: freshSeed ? undefined : seedRaw || undefined,
-    entropy: freshSeed ? Date.now() : undefined,
+    entropy: freshSeed
+      ? `${Date.now()}-${genNonce}-${Math.random().toString(36).slice(2, 10)}`
+      : undefined,
   };
 }
 
@@ -58,6 +66,9 @@ function renderCurrent() {
 
 function generate(fresh) {
   try {
+    if (fresh) {
+      $("seedInput").value = "";
+    }
     current = generatePaper(readConfig(fresh));
     printWithAnswers = false;
     renderCurrent();
