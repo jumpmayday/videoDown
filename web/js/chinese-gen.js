@@ -258,15 +258,52 @@ function judgeItems(rng, grade, term, n) {
   }));
 }
 
+function sameSeq(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+/**
+ * 连词成句必须打乱词序；shuffle 碰巧仍是原句时继续打乱，再不行就对调两个不同的词。
+ * 业务场景：卷面给出「小鸟 / 飞 / 回 / 家」等于把答案写在题干上，学生无需思考。
+ */
+export function scrambleTokens(rng, tokens) {
+  const original = tokens.slice();
+  if (original.length < 2) return original;
+  let out = rng.shuffle(original);
+  for (let t = 0; t < 48 && sameSeq(out, original); t += 1) {
+    out = rng.shuffle(original);
+  }
+  if (sameSeq(out, original)) {
+    out = original.slice();
+    for (let i = 0; i < out.length - 1; i += 1) {
+      if (out[i] !== out[i + 1]) {
+        const tmp = out[i];
+        out[i] = out[i + 1];
+        out[i + 1] = tmp;
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 function sentenceItems(rng, grade, term, n) {
   let pool = SENTENCE_BANK.filter((s) => s.grade <= grade);
   if (pool.length < n) pool = SENTENCE_BANK;
-  return rng.pickN(pool, Math.min(n, pool.length)).map((s) => ({
-    kind: "sentence",
-    prompt: s.words.join("  /  "),
-    answer: s.a,
-    lines: 2,
-  }));
+  return rng.pickN(pool, Math.min(n, pool.length)).map((s) => {
+    const words = scrambleTokens(rng, s.words);
+    return {
+      kind: "sentence",
+      prompt: words.join("  /  "),
+      words,
+      answer: s.a,
+      lines: 2,
+    };
+  });
 }
 
 function writingItem(rng, grade, term) {
