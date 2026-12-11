@@ -1,7 +1,14 @@
 import { generatePaper, allocateScores } from "../js/paper.js";
+import { scrambleTokens } from "../js/chinese-gen.js";
+import { createRng } from "../js/rng.js";
+import { renderPaper } from "../js/render.js";
 
 function assert(cond, msg) {
   if (!cond) throw new Error(msg);
+}
+
+function stripPunc(s) {
+  return String(s).replace(/[。，、；：！？,.!?\s]/g, "");
 }
 
 function checkPaper(paper, fullScore, label) {
@@ -16,6 +23,16 @@ function checkPaper(paper, fullScore, label) {
       assert(it.no >= 1, `${label}: 缺题号`);
       assert(Number.isInteger(it.score) && it.score >= 0, `${label}: 小题分数非法`);
       assert(it.answer != null && String(it.answer).length > 0, `${label}: 缺答案 ${sec.title}#${it.no}`);
+      if (it.kind === "sentence") {
+        const shown = String(it.prompt).replace(/\s*\/\s*/g, "");
+        assert(
+          stripPunc(shown) !== stripPunc(it.answer),
+          `${label}: 连词成句题干是原句「${it.prompt}」`,
+        );
+      }
+      if (it.kind === "pinyin") {
+        assert(it.pinyin && it.pinyin !== it.answer, `${label}: 拼音题把汉字写在题干上`);
+      }
     }
     itemSum += s;
     secSum += sec.score;
@@ -149,6 +166,22 @@ for (const p of regen) {
   assert(w.items[0].score <= 15, `再生卷写话 ${w.items[0].score} 分过高`);
   const last = p.sections[p.sections.length - 1].items.slice(-1)[0];
   assert(last.score <= 15, `再生卷末题 ${last.score} 分过高`);
+}
+
+const scrambleRng = createRng(20241211);
+const origWords = ["小鸟", "飞", "回", "家"];
+for (let i = 0; i < 40; i += 1) {
+  const mixed = scrambleTokens(scrambleRng, origWords);
+  assert(mixed.join("") !== origWords.join(""), `scrambleTokens 第 ${i} 次仍是原序`);
+  assert([...mixed].sort().join("|") === [...origWords].sort().join("|"), "打乱后词集合变了");
+}
+
+const preview = renderPaper(thickCn, { showAnswers: false });
+assert(!preview.includes("answer-key"), "未勾选答案时卷面不应出现答题区");
+const sentSec = thickCn.sections.find((s) => s.layout === "sentence");
+assert(sentSec && sentSec.items.length > 0, "一年级标准卷应有连词成句");
+for (const it of sentSec.items) {
+  assert(!preview.includes(it.answer), `卷面漏出连词成句答案：${it.answer}`);
 }
 
 console.log(
